@@ -1,17 +1,35 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ShoppingCart, Search, Menu, X, Plus, Minus, ChevronRight, QrCode, Info, UtensilsCrossed } from "lucide-react";
 import { menuItems, categories, specialOffers } from "../data/menu";
 import { sendOrderToTelegram } from "../services/telegram";
+
+// Tracks whether the viewport matches the desktop breakpoint used in index.css
+// (min-width: 1024px), staying in sync as the window is resized.
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handler = (e) => setIsDesktop(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  return isDesktop;
+}
 
 export default function MenuPage({ tableNumber }) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState([]);
-  const [cartOpen, setCartOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false); // controls mobile bottom-sheet only
+  const [sidebarOpen, setSidebarOpen] = useState(false); // controls mobile drawer only
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [orderError, setOrderError] = useState(null);
+  const isDesktop = useIsDesktop();
 
   const filteredItems = menuItems.filter(item => {
     const matchCat = activeCategory === "All" || item.category === activeCategory;
@@ -65,7 +83,7 @@ export default function MenuPage({ tableNumber }) {
 
   return (
     <div className="app">
-      {/* Sidebar */}
+      {/* Sidebar: slide-over drawer on mobile, permanent rail on desktop (see CSS @media 1024px) */}
       <div className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
           <span className="sidebar-logo">🍔</span>
@@ -75,7 +93,10 @@ export default function MenuPage({ tableNumber }) {
           </div>
         </div>
         <nav className="sidebar-nav">
-          <button className="sidebar-item" onClick={() => { setActiveCategory("All"); setSearchQuery(""); setSidebarOpen(false); }}>
+          <button
+            className={`sidebar-item ${activeCategory === "All" && !searchQuery ? "active" : ""}`}
+            onClick={() => { setActiveCategory("All"); setSearchQuery(""); setSidebarOpen(false); }}
+          >
             <UtensilsCrossed size={18} /><span>Menu</span>
           </button>
           <button className="sidebar-item" onClick={goToScanner}>
@@ -86,12 +107,13 @@ export default function MenuPage({ tableNumber }) {
           </button>
         </nav>
       </div>
+      {/* Overlay only matters on mobile; hidden on desktop via CSS */}
       {sidebarOpen && <div className="overlay" onClick={() => setSidebarOpen(false)} />}
 
-      {/* Main */}
+      {/* Main content column */}
       <div className="main">
         <div className="topbar">
-          <button className="icon-btn" onClick={() => setSidebarOpen(true)}>
+          <button className="icon-btn menu-trigger" onClick={() => setSidebarOpen(true)}>
             <Menu size={20} />
           </button>
           <div className="search-wrap">
@@ -151,7 +173,7 @@ export default function MenuPage({ tableNumber }) {
         <div style={{ height: cartCount > 0 ? 100 : 24 }} />
       </div>
 
-      {/* Floating Cart Bar */}
+      {/* Floating trigger — mobile only (hidden on desktop via CSS) */}
       {cartCount > 0 && (
         <div className="floating-cart" onClick={() => setCartOpen(true)}>
           <div className="floating-cart-left">
@@ -163,10 +185,15 @@ export default function MenuPage({ tableNumber }) {
         </div>
       )}
 
-      {/* Cart Panel */}
-      {cartOpen && (
+      {/*
+        Cart panel: on mobile this only mounts when cartOpen is true (bottom sheet),
+        so it doesn't block interaction with the menu when closed.
+        On desktop (>=1024px) CSS turns .cart-drawer into a permanent docked column,
+        so it stays mounted regardless of cartOpen, tracked live via useIsDesktop().
+      */}
+      {(cartOpen || isDesktop) && (
         <div className="cart-drawer">
-          <div className="cart-backdrop" onClick={() => setCartOpen(false)} />
+          {cartOpen && <div className="cart-backdrop" onClick={() => setCartOpen(false)} />}
           <div className="cart-panel">
             <div className="cart-header">
               <div>
@@ -176,34 +203,43 @@ export default function MenuPage({ tableNumber }) {
               <button className="cart-close" onClick={() => setCartOpen(false)}><X size={20} /></button>
             </div>
 
-            <div className="cart-items">
-              {cart.map(item => (
-                <div key={item.id} className="cart-item">
-                  <img src={item.image} alt={item.name} />
-                  <div className="cart-item-info">
-                    <span className="cart-item-name">{item.name}</span>
-                    <span className="cart-item-price">${(item.price * item.quantity).toFixed(2)}</span>
-                  </div>
-                  <div className="cart-qty">
-                    <button onClick={() => removeFromCart(item.id)}><Minus size={14} /></button>
-                    <span>{item.quantity}</span>
-                    <button onClick={() => addToCart(item)}><Plus size={14} /></button>
-                  </div>
+            {cart.length === 0 ? (
+              <div className="cart-empty">
+                <span>🧾</span>
+                Your order is empty. Add something delicious from the menu.
+              </div>
+            ) : (
+              <>
+                <div className="cart-items">
+                  {cart.map(item => (
+                    <div key={item.id} className="cart-item">
+                      <img src={item.image} alt={item.name} />
+                      <div className="cart-item-info">
+                        <span className="cart-item-name">{item.name}</span>
+                        <span className="cart-item-price">${(item.price * item.quantity).toFixed(2)}</span>
+                      </div>
+                      <div className="cart-qty">
+                        <button onClick={() => removeFromCart(item.id)}><Minus size={14} /></button>
+                        <span>{item.quantity}</span>
+                        <button onClick={() => addToCart(item)}><Plus size={14} /></button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            <div className="cart-divider" />
+                <div className="cart-divider" />
 
-            <div className="cart-summary">
-              <div className="cart-summary-row"><span>Subtotal</span><span>${cartTotal.toFixed(2)}</span></div>
-              <div className="cart-summary-row muted"><span>Table</span><span>{tableNumber}</span></div>
-              <div className="cart-summary-row total"><span>Total</span><span>${cartTotal.toFixed(2)}</span></div>
-            </div>
+                <div className="cart-summary">
+                  <div className="cart-summary-row"><span>Subtotal</span><span>${cartTotal.toFixed(2)}</span></div>
+                  <div className="cart-summary-row muted"><span>Table</span><span>{tableNumber}</span></div>
+                  <div className="cart-summary-row total"><span>Total</span><span>${cartTotal.toFixed(2)}</span></div>
+                </div>
+              </>
+            )}
 
             {orderError && <p className="order-error">{orderError}</p>}
 
-            <button className="order-btn" onClick={placeOrder} disabled={ordering}>
+            <button className="order-btn" onClick={placeOrder} disabled={ordering || cart.length === 0}>
               {ordering ? "Sending to Kitchen... 📡" : `Place Order — $${cartTotal.toFixed(2)} 🚀`}
             </button>
           </div>
