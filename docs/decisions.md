@@ -1,0 +1,101 @@
+# Decisions
+
+**D-01 — No payment processing.** Chose "cashier records method (cash / mBoB / other)" over taking
+payments in-app. Under the Payment and Settlement Systems Rules 2018 nobody may provide payment
+services in Bhutan without an RMA licence; recording how a bill was settled is bookkeeping, not
+payment. Also keeps the app light. Do not revisit without a licence.
+
+**D-02 — Serve the customer menu from the app origin, not Vercel/Netlify.** Both of Bhutan's
+international gateways run through the Siliguri corridor and the whole country can go offline;
+a foreign-hosted frontend dies in exactly the outage where the shop's own wifi still works.
+Same-origin also removes a CORS surface. Foreign VPS is accepted for the pilot only — move into
+Bhutan (nic.bt or Thimphu TechPark) before shop #5. AWS was rejected as the "later" target: no
+Bhutan region, so it costs more without fixing the gateway problem.
+
+**D-03 — Table sessions, not standalone orders.** Restaurants bill by table, not by order. A table
+ordering three rounds must become one bill. Chose `table_sessions` + `orders.session_id` over
+per-order billing; settlement and invoice serial live on the session.
+
+**D-04 — Fulfillment and settlement as separate columns.** Chose two axes over one status enum.
+A single enum cannot represent "food served, not yet paid", which is the normal state of a
+restaurant for most of the evening.
+
+**D-05 — SSE over WebSocket.** Flow is server to client only. SSE reconnects by itself, survives more
+proxies and flaky mobile networks, and needs no extra protocol. Cost: must disable response buffering
+in Caddy for that route, and send a full snapshot on reconnect rather than deltas.
+
+**D-06 — Rate limit per table token + device cookie, not per IP.** Most Bhutanese mobile traffic is
+behind carrier NAT on B-Mobile and TashiCell, so one IP is many customers and a full café would trip
+an IP limiter. IP stays as a weak signal only.
+
+**D-07 — Staff auth is PIN + owner-registered device.** Chose this over email/password for staff: a
+waiter will not type an email on a shared tablet. The PIN alone is not a credential — the device
+binding is what makes it safe. Owner keeps a real argon2id password. Gives the owner a device
+revocation list, which doubles as an anti-fraud feature.
+
+**D-08 — Prisma for schema and migrations, raw SQL inside transactions for tenant queries.** Prisma's
+pooling makes per-request `SET LOCAL app.shop_id` unreliable outside an interactive transaction, so
+all tenant reads/writes go through `withTenant` in `src/db/tenant.ts` using `prisma.$transaction`.
+Rejected: Prisma-only (RLS leaks between pooled requests), raw `pg` everywhere (loses migrations).
+
+**D-09 — Composite `(shop_id, id)` foreign keys in addition to RLS.** Belt and braces: makes a
+cross-tenant join impossible by construction rather than only by policy, and it still protects us if
+a query ever escapes `withTenant`.
+
+**D-10 — GST as a per-shop toggle, not a global assumption.** GST has been live in Bhutan at 5% since
+1 Jan 2026 with a Nu 5 million registration threshold *per business*. Some pilot shops are above it,
+some below. Chose `shops.gst_registered` + `prices_include_gst` over hardcoding tax. We do not need to
+be GST-registered ourselves to issue a client's compliant invoice — unrelated obligations.
+
+**D-11 — Gapless per-shop invoice serials via a counter row, not a Postgres sequence.** The GST Rules
+2026 require serially numbered tax invoices; sequences leave gaps on rollback. Chose a counter row with
+`SELECT ... FOR UPDATE` inside the closing transaction. Cancelling an issued invoice creates a credit
+note; it never deletes or reuses a serial.
+
+**D-12 — Server-rendered menu, no SPA framework.** Mobile data in Bhutan is expensive and the customer
+is on 4G at a table. < 100 KB gzipped, system fonts, no web fonts, images lazy or absent in v1.
+Treated as a product requirement, not a style preference.
+
+**D-13 — Order sink behind an interface for the lite tiers.** Telegram bots are free and instant, but
+WhatsApp looks more common for business contact in Bhutan and its API needs Meta approval plus
+per-message fees. Chose one `OrderSink` interface with swappable adapters so the choice can be made per
+shop after asking the pilot shops which app is always open on the counter phone.
+
+**D-14 — Deferred until there are paying shops:** CSV menu upload (type menus manually — it is why
+shops stay), multi-language UI, staff accounts beyond one shared PIN per shop, native apps,
+customer accounts. Dzongkha item names kept in scope because the field is cheap and it signals trust.
+
+**D-15 — Old React/Vite "Yummy Express" app moved to `legacy/`, not deleted.** The repo root held a
+client-side menu that posted orders straight to Telegram with the bot token baked into the browser
+bundle. Kept for reference until Phase 3 replaces it; its Netlify deploy needs base dir `legacy/`.
+
+**D-16 — Prisma pinned to 6.x, snake_case field names.** Prisma 7+ requires driver adapters and a new
+client generator; 6.x keeps the plain `$transaction` + `SET LOCAL` path D-08 relies on. Fields are
+snake_case so Prisma, raw RLS SQL and these docs share one vocabulary.
+
+**D-17 — Refresh tokens as rows in `auth_sessions`, rotated with reuse detection.** Device rows hold
+one secret, but rotation needs a history to spot a replayed token. Each refresh creates a new row in the
+same family; presenting a rotated token revokes the family. Owner login, the one lookup with no tenant
+yet, goes through a narrow SECURITY DEFINER function instead of loosening RLS on `users`.
+
+**D-18 — Issued bills are frozen; service charge is taxed (to confirm).** At close the full bill/tax
+invoice is stored as JSON on the session (`bill_snapshot`); reprints and credit notes render from it,
+so editing shop settings can never change an issued document. Stored `subtotal` is always net of GST,
+so `subtotal + service_charge + gst_total + rounding = total` for both pricing modes; totals round to
+the whole Ngultrum. ASSUMPTION to confirm with a Bhutanese accountant before go-live: a service charge
+is part of the taxable consideration, so a registered shop charges GST on it.
+
+**D-19 — One variance number = received minus served revenue.** Served revenue for a business day =
+paid bills (net of credit notes issued that day) + served food still on open tables. Received = cash
+declared at the counter (blind: staff never see the expected figure, one declaration per day) + the
+bank/mBoB figure the owner types from the statement. Negative = money missing. Revenue reports read the
+per-line `order_items.line_total` snapshot so a later pricing-mode change cannot rewrite history.
+
+**D-20 — Lite tiers: one platform bot, nothing stored, gate by route list.** The sink tier uses ONE
+Telegram bot owned by the platform (token in server env); a shop links it by adding the bot to its
+counter group and saving the chat id. Per-shop bot tokens were rejected: secrets in the DB, and owners
+pasting tokens is exactly how the legacy leak happened (D-15). Sink orders are priced server-side and
+never stored, so idempotency is an in-memory 15-minute map (a restart can at worst duplicate one
+message). Tier is set by the operator (`ops/set-tier.mjs`), never by the owner API. Full-tier-only
+routes are everything under /owner and /staff not on a short allow-list, applied in an `onRoute` hook; a test pins the gated set, so a new report
+route is gated by default rather than by remembering to.

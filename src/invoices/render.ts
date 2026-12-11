@@ -1,0 +1,125 @@
+import type { InvoiceDoc } from "./document.js";
+import { pdfFromLines } from "./pdf.js";
+
+/**
+ * One 48-column text layout (80 mm thermal, Font A) drives both outputs:
+ *  - ESC/POS bytes for the counter's thermal printer,
+ *  - an A5 PDF (Courier) for email/print.
+ * ASCII only: printers' code pages and the PDF base-14 fonts cannot show Dzongkha script.
+ */
+export const COLS = 48;
+export type Style = "normal" | "bold" | "title";
+export type Line = { text: string; style: Style; center?: boolean };
+
+const METHOD: Record<string, string> = { cash: "Cash", mbob: "mBoB", other: "Other" };
+
+const ascii = (s: string) => s.normalize("NFKD").replace(/[^\x20-\x7e]/g, "?");
+const nu = (v: string) => Number(v).toFixed(2);
+const two = (l: string, r: string, w = COLS) => {
+  const left = ascii(l);
+  const room = Math.max(1, w - r.length - 1);
+  return (left.length > room ? left.slice(0, room) : left).padEnd(w - r.length) + r;
+};
+const rule = (ch = "-") => ch.repeat(COLS);
+
+/** "11 Dec 2026 19:42" in Asia/Thimphu. */
+export function thimphuDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Thimphu",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(new Date(iso))
+    .replace(",", "");
+}
+
+export function layout(doc: InvoiceDoc): Line[] {
+  const L: Line[] = [];
+  const add = (text: string, style: Style = "normal", center = false) => L.push({ text: ascii(text), style, center });
+  const reg = doc.shop.registered;
+  const rate = Number(doc.shop.gst_rate).toString();
+
+  add(doc.shop.name, "bold", true);
+  if (reg && doc.shop.tin) add(`TIN: ${doc.shop.tin}`, "normal", true);
+  const title = {
+    tax_invoice: "TAX INVOICE",
+    bill: "BILL",
+    proforma: reg ? "PROFORMA - NOT A TAX INVOICE" : "BILL (UNPAID)",
+    credit_note: "CREDIT NOTE",
+  }[doc.kind];
+  add(title, "title", true);
+  L.push({ text: "", style: "normal" });
+
+  if (doc.number) add(`${doc.kind === "credit_note" ? "Credit note" : "Invoice"} No: ${doc.number}`);
+  add(`Date: ${thimphuDate(doc.issued_at)}`);
+  add(`Table: ${doc.table}`);
+  if (doc.credit) {
+    add(`Against invoice: ${doc.credit.original_number ?? "(bill, no serial)"} of ${thimphuDate(doc.credit.original_date)}`);
+    add(`Reason: ${doc.credit.reason}`);
+  }
+  add(rule());
+  add(two("Item", "Qty      Amount"));
+  add(rule());
+
+  const lineRow = (l: InvoiceDoc["lines"][number]) => {
+    const right = `${String(l.qty).padStart(3)}  ${nu(l.amount).padStart(10)}`;
+    add(two(l.name, right));
+    if (l.qty > 1) add(`  @ ${nu(l.unit_price)}`);
+  };
+  const taxable = doc.lines.filter((l) => !l.exempt);
+  const exempt = doc.lines.filter((l) => l.exempt);
+  taxable.forEach(lineRow);
+  if (exempt.length) {
+    add("Exempt supplies:", "bold");
+    exempt.forEach(lineRow);
+  }
+  add(rule());
+
+  const sum = (label: string, v: string) => add(two(label, nu(v)));
+  if (reg) {
+    sum("Taxable value", doc.taxable_net);
+    if (Number(doc.exempt_net)) sum("Exempt value", doc.exempt_net);
+  } else {
+    sum("Subtotal", doc.subtotal);
+  }
+  if (Number(doc.service_charge)) sum(`Service charge ${Number(doc.shop.service_charge_rate)}%`, doc.service_charge);
+  if (reg) sum(`GST ${rate}%`, doc.gst_total);
+  if (Number(doc.rounding)) sum("Rounding", doc.rounding);
+  add(rule("="));
+  add(two(doc.kind === "credit_note" ? "TOTAL CREDITED (Nu)" : "TOTAL (Nu)", nu(doc.total)), "bold");
+  add(rule("="));
+  if (doc.payment_method) add(`Paid by: ${METHOD[doc.payment_method] ?? doc.payment_method}`);
+  if (doc.in_kitchen) add(`Note: ${doc.in_kitchen} order(s) still in the kitchen, not on this bill.`);
+  if (reg) add(doc.shop.prices_include_gst ? `Menu prices include ${rate}% GST.` : `GST ${rate}% added to menu prices.`);
+  L.push({ text: "", style: "normal" });
+  if (doc.kind !== "credit_note") add("Thank you. Kadrinchey la!", "normal", true);
+  return L;
+}
+
+// ─── ESC/POS ────────────────────────────────────────────────────────────────
+const ESC = 0x1b;
+const GS = 0x1d;
+
+export function renderEscPos(doc: InvoiceDoc): Buffer {
+  const out: number[] = [ESC, 0x40]; // init
+  const text = (s: string) => out.push(...Buffer.from(s + "\n", "latin1"));
+  for (const l of layout(doc)) {
+    out.push(ESC, 0x61, l.center ? 1 : 0); // align
+    if (l.style === "title") out.push(GS, 0x21, 0x11); // double width + height
+    if (l.style !== "normal") out.push(ESC, 0x45, 1); // bold on
+    text(l.style === "title" ? l.text.slice(0, COLS / 2) : l.text);
+    if (l.style !== "normal") out.push(ESC, 0x45, 0);
+    if (l.style === "title") out.push(GS, 0x21, 0x00);
+  }
+  out.push(ESC, 0x64, 4); // feed 4 lines
+  out.push(GS, 0x56, 0x42, 0x00); // partial cut
+  return Buffer.from(out);
+}
+
+export function renderPdf(doc: InvoiceDoc): Buffer {
+  return pdfFromLines(layout(doc), `${doc.kind} ${doc.number ?? ""}`.trim());
+}

@@ -1,0 +1,87 @@
+# Production stack: one VPS, three containers, no provider-specific services (D-02), so the whole
+# thing moves to another host in an afternoon: copy this folder + .env.production, restore a dump.
+#
+#   First time / every release:  ops/deploy.sh      (dumps the DB BEFORE migrating)
+#   Nightly backup (cron):        ops/backup.sh
+#   Monthly restore drill:        ops/restore-test.sh
+#
+# Secrets live in .env.production (see .env.production.example). Use hex passwords: they go into URLs.
+name: qrmenu
+
+x-db-urls: &db-urls
+  # Owner role: migrations + the app-role password step only (it has BYPASSRLS as superuser).
+  DIRECT_DATABASE_URL: postgresql://qrmenu:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/qrmenu?schema=public
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: qrmenu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: qrmenu
+      TZ: UTC # store UTC; business days are computed in Asia/Thimphu by the app
+    volumes:
+      - pgdata:/var/lib/postgresql/data # named volume, not a bind mount (permissions/fsync on cheap VPSes)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qrmenu -d qrmenu"]
+      interval: 5s
+      retries: 20
+    # No ports: Postgres is never reachable from the internet.
+
+  # One-shot, run only by ops/deploy.sh after a fresh dump: apply migrations, enable the app role.
+  migrate:
+    image: qrmenu-app:latest
+    build: .
+    profiles: ["ops"]
+    command: ["sh", "-c", "npx prisma migrate deploy && node ops/set-app-role-password.mjs"]
+    environment:
+      <<: *db-urls
+      DATABASE_URL: postgresql://qrmenu:${POSTGRES_PASSWORD}@db:5432/qrmenu?schema=public
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: qrmenu-app:latest
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Thimphu
+      PORT: "3000"
+      HOST: 0.0.0.0
+      # Runtime role: NOT the table owner, so row-level security applies (Phase 2).
+      DATABASE_URL: postgresql://qrmenu_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/qrmenu?schema=public&connection_limit=10
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      COOKIE_SECRET: ${COOKIE_SECRET:?set COOKIE_SECRET}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL}
+      # Optional: the platform's Telegram bot for sink-tier shops (Phase 8). Server-side only.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    # No ports: only Caddy talks to the app.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (certificate expiry notices)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: keep, or Let's Encrypt rate limits bite on redeploys
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

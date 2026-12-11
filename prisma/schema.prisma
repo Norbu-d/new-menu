@@ -1,0 +1,474 @@
+// QR Menu & Order Tracking — Postgres schema.
+//
+// Rules (see progress.md Conventions + docs/decisions.md):
+// - Every table carries shop_id. Every unique constraint includes shop_id
+//   (exception: orders.public_id, a random customer-facing lookup key, unique globally).
+// - Foreign keys between shop-owned rows are composite (shop_id, id). Parents therefore declare
+//   @@unique([shop_id, id]) so the composite relation compiles (D-09).
+// - Money: Decimal(12,2). Rates: Decimal(5,2) percent (5.00 = 5%). Never Float.
+// - Timestamps: timestamptz. Day boundaries are computed in Asia/Thimphu at query time.
+// - Fulfillment (orders.status) and settlement (table_sessions.status + payment_method) are separate (D-04).
+// - Field names are snake_case so Prisma, raw SQL (withTenant/RLS) and the docs share one vocabulary.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Runtime: the non-owner app role, so RLS applies (Phase 2).
+  url       = env("DATABASE_URL")
+  // Migrations + seed: the table-owner role (needs BYPASSRLS or superuser).
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum ShopStatus {
+  trial
+  active
+  suspended
+}
+
+/// menu_only: menu page, no ordering. sink: orders forwarded to a messenger, nothing stored.
+/// full: orders, staff board, billing, owner reports.
+enum ShopTier {
+  menu_only
+  sink
+  full
+}
+
+enum SinkKind {
+  telegram
+}
+
+enum UserRole {
+  owner
+  worker
+}
+
+enum SessionStatus {
+  open
+  paid
+  void
+}
+
+enum OrderStatus {
+  pending
+  preparing
+  served
+  cancelled
+}
+
+enum PaymentMethod {
+  cash
+  mbob
+  other
+}
+
+enum SubscriptionPlan {
+  menu_only
+  sink
+  full
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  cancelled
+}
+
+// ─── 1. shops ────────────────────────────────────────────────────────────────
+
+model Shop {
+  id                  String     @id @default(uuid()) @db.Uuid
+  name                String
+  slug                String     @unique // tenant root: the URL key, not a child row
+  tin                 String? // Bhutan taxpayer number, required once gst_registered
+  gst_registered      Boolean    @default(false)
+  prices_include_gst  Boolean    @default(true)
+  gst_rate            Decimal    @default(5.00) @db.Decimal(5, 2)
+  invoice_prefix      String     @default("INV")
+  /// Minutes after local midnight (Asia/Thimphu) when the business day rolls over. 240 = 04:00.
+  business_day_cutoff Int        @default(240) @db.SmallInt
+  /// Percent of the net (ex-GST) subtotal, added at billing. 0 = none.
+  service_charge_rate Decimal    @default(0) @db.Decimal(5, 2)
+  status              ShopStatus @default(trial)
+  /// What the shop pays for (D-13, Phase 8). Set by the platform operator (ops/set-tier.mjs), never by the owner.
+  tier                ShopTier   @default(full)
+  /// Sink tier only: where forwarded orders go. The bot token is server config, never stored here.
+  sink_kind           SinkKind?
+  sink_target         String? // e.g. a Telegram chat id
+  created_at          DateTime   @default(now()) @db.Timestamptz(6)
+
+  users           User[]
+  devices         Device[]
+  auth_sessions   AuthSession[]
+  tables          Table[]
+  menu_items      MenuItem[]
+  table_sessions  TableSession[]
+  orders          Order[]
+  order_items     OrderItem[]
+  order_events    OrderEvent[]
+  invoice_counter InvoiceCounter?
+  credit_notes    CreditNote[]
+  reconciliations DayReconciliation[]
+  subscriptions   Subscription[]
+  payments        Payment[]
+
+  @@map("shops")
+}
+
+// ─── 2. users ────────────────────────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  shop_id       String   @db.Uuid
+  role          UserRole
+  email         String? // owner only
+  password_hash String? // owner only, argon2id
+  pin_hash      String? // worker only, argon2id; useless without a registered device (D-07)
+  name          String
+  active        Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  shop            Shop                @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  closed_sessions TableSession[]
+  order_events    OrderEvent[]
+  auth_sessions   AuthSession[]
+  credit_notes    CreditNote[]
+  cash_declared   DayReconciliation[] @relation("CashDeclarer")
+  bank_entered    DayReconciliation[] @relation("BankEnterer")
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, email])
+  @@map("users")
+}
+
+// ─── 3. devices ──────────────────────────────────────────────────────────────
+
+model Device {
+  id                  String    @id @default(uuid()) @db.Uuid
+  shop_id             String    @db.Uuid
+  label               String
+  device_secret_hash  String
+  last_seen_at        DateTime? @db.Timestamptz(6)
+  revoked_at          DateTime? @db.Timestamptz(6)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  /// PIN lockout: 5 failures -> locked_until = now + 15 min, counter resets.
+  failed_pin_attempts Int       @default(0) @db.SmallInt
+  locked_until        DateTime? @db.Timestamptz(6)
+
+  shop          Shop          @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order_events  OrderEvent[]
+  auth_sessions AuthSession[]
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, label])
+  @@map("devices")
+}
+
+// ─── auth_sessions (Phase 2) ─────────────────────────────────────────────────
+// One row per refresh token. Rotation creates a new row in the same family; presenting an already
+// rotated token is reuse -> the whole family is revoked. Staff sessions are bound to a device row.
+
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  shop_id    String    @db.Uuid
+  user_id    String    @db.Uuid
+  device_id  String?   @db.Uuid // required for workers, null for owner browser sessions
+  family_id  String    @db.Uuid
+  token_hash String // sha256 of a 256-bit random secret
+  expires_at DateTime  @db.Timestamptz(6)
+  rotated_at DateTime? @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  shop   Shop    @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  user   User    @relation(fields: [shop_id, user_id], references: [shop_id, id], onDelete: Restrict)
+  device Device? @relation(fields: [shop_id, device_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@index([shop_id, family_id])
+  @@index([shop_id, device_id])
+  @@map("auth_sessions")
+}
+
+// ─── 4. tables ───────────────────────────────────────────────────────────────
+
+model Table {
+  id            String  @id @default(uuid()) @db.Uuid
+  shop_id       String  @db.Uuid
+  label         String
+  /// Random, unguessable; printed into the table's QR code.
+  token         String  @unique // global: short QR link /q/<token> (Phase 7)
+  /// Bumped when a QR is reprinted so old printouts stop working.
+  token_version Int     @default(1)
+  active        Boolean @default(true)
+
+  shop     Shop           @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  sessions TableSession[]
+  orders   Order[]
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, label])
+  @@unique([shop_id, token])
+  @@map("tables")
+}
+
+// ─── 5. menu_items ───────────────────────────────────────────────────────────
+
+model MenuItem {
+  id            String    @id @default(uuid()) @db.Uuid
+  shop_id       String    @db.Uuid
+  name          String
+  name_dzongkha String?
+  price         Decimal   @db.Decimal(12, 2)
+  category      String
+  sort_order    Int       @default(0)
+  is_veg        Boolean   @default(false)
+  tax_code      String?
+  is_exempt     Boolean   @default(false)
+  available     Boolean   @default(true)
+  deleted_at    DateTime? @db.Timestamptz(6) // soft delete: past order_items still point here
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @updatedAt @db.Timestamptz(6)
+
+  shop        Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order_items OrderItem[]
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, name])
+  @@index([shop_id, category, sort_order])
+  @@map("menu_items")
+}
+
+// ─── 6. table_sessions ───────────────────────────────────────────────────────
+// One bill per table visit (D-03). Settlement and the invoice serial live here.
+
+model TableSession {
+  id             String         @id @default(uuid()) @db.Uuid
+  shop_id        String         @db.Uuid
+  table_id       String         @db.Uuid
+  status         SessionStatus  @default(open)
+  opened_at      DateTime       @default(now()) @db.Timestamptz(6)
+  closed_at      DateTime?      @db.Timestamptz(6)
+  paid_at        DateTime?      @db.Timestamptz(6)
+  payment_method PaymentMethod?
+  subtotal       Decimal        @default(0) @db.Decimal(12, 2)
+  gst_total      Decimal        @default(0) @db.Decimal(12, 2)
+  service_charge Decimal        @default(0) @db.Decimal(12, 2)
+  rounding       Decimal        @default(0) @db.Decimal(12, 2)
+  total          Decimal        @default(0) @db.Decimal(12, 2)
+  invoice_serial Int?
+  closed_by      String?        @db.Uuid
+  /// The issued bill/invoice exactly as printed, frozen at close. Reprints and credit notes render
+  /// from this, so later changes to shop settings can never alter an issued document.
+  bill_snapshot  Json?
+
+  shop           Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  table          Table       @relation(fields: [shop_id, table_id], references: [shop_id, id], onDelete: Restrict)
+  closed_by_user User?       @relation(fields: [shop_id, closed_by], references: [shop_id, id], onDelete: Restrict)
+  orders         Order[]
+  credit_note    CreditNote?
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, invoice_serial])
+  @@index([shop_id, table_id, status])
+  @@index([shop_id, paid_at])
+  @@map("table_sessions")
+}
+
+// ─── 7. orders ───────────────────────────────────────────────────────────────
+// Fulfillment only. Settlement is on the session (D-04).
+
+model Order {
+  id           String      @id @default(uuid()) @db.Uuid
+  /// Random customer-facing id for /order/:publicId. Not the UUID primary key.
+  public_id    String      @unique
+  shop_id      String      @db.Uuid
+  session_id   String      @db.Uuid
+  table_id     String      @db.Uuid
+  status       OrderStatus @default(pending)
+  /// Human-sayable number staff shout across the kitchen, e.g. "A14".
+  short_code   String
+  /// Idempotency key from the customer's cart: a retried POST on flaky 4G returns the same order.
+  client_ref   String?     @db.Uuid
+  created_at   DateTime    @default(now()) @db.Timestamptz(6)
+  accepted_at  DateTime?   @db.Timestamptz(6)
+  completed_at DateTime?   @db.Timestamptz(6)
+
+  shop    Shop         @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  session TableSession @relation(fields: [shop_id, session_id], references: [shop_id, id], onDelete: Restrict)
+  table   Table        @relation(fields: [shop_id, table_id], references: [shop_id, id], onDelete: Restrict)
+  items   OrderItem[]
+  events  OrderEvent[]
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, client_ref])
+  @@index([shop_id, created_at, id]) // cursor pagination of order history
+  @@index([shop_id, status, created_at])
+  @@index([shop_id, session_id])
+  @@index([shop_id, short_code])
+  @@map("orders")
+}
+
+// ─── 8. order_items ──────────────────────────────────────────────────────────
+// Snapshots freeze price and GST at order time: menu edits never rewrite past revenue.
+
+model OrderItem {
+  id                String  @id @default(uuid()) @db.Uuid
+  shop_id           String  @db.Uuid
+  order_id          String  @db.Uuid
+  item_id           String  @db.Uuid
+  name_snapshot     String
+  price_snapshot    Decimal @db.Decimal(12, 2)
+  gst_rate_snapshot Decimal @db.Decimal(5, 2)
+  gst_amount        Decimal @db.Decimal(12, 2)
+  /// What the customer owes for this line, incl. GST, frozen at order time (pricing mode can change later).
+  line_total        Decimal @db.Decimal(12, 2)
+  qty               Int
+  note              String?
+
+  shop  Shop     @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order Order    @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Restrict)
+  item  MenuItem @relation(fields: [shop_id, item_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@index([shop_id, order_id])
+  @@index([shop_id, item_id])
+  @@map("order_items")
+}
+
+// ─── 9. order_events ─────────────────────────────────────────────────────────
+// Append-only audit trail of every status change. Feeds the anti-skimming metrics.
+
+model OrderEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  shop_id       String       @db.Uuid
+  order_id      String       @db.Uuid
+  from_status   OrderStatus? // null on creation
+  to_status     OrderStatus
+  actor_user_id String?      @db.Uuid // null when the customer created the order
+  device_id     String?      @db.Uuid
+  reason        String?
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+
+  shop   Shop    @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order  Order   @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Restrict)
+  actor  User?   @relation(fields: [shop_id, actor_user_id], references: [shop_id, id], onDelete: Restrict)
+  device Device? @relation(fields: [shop_id, device_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@index([shop_id, order_id, created_at])
+  @@index([shop_id, to_status, created_at])
+  @@map("order_events")
+}
+
+// ─── 10. invoice_counters ────────────────────────────────────────────────────
+// Gapless per-shop serial, locked with SELECT ... FOR UPDATE inside the closing tx (D-11).
+
+model InvoiceCounter {
+  shop_id            String @id @db.Uuid
+  next_serial        Int    @default(1)
+  /// Credit notes are their own gapless series.
+  next_credit_serial Int    @default(1)
+
+  shop Shop @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+
+  @@map("invoice_counters")
+}
+
+// ─── credit_notes (Phase 5) ──────────────────────────────────────────────────
+// Reverses an issued bill in full. Append-only: an invoice serial is never deleted or reused (D-11).
+// Amounts are positive and mean "this much is reversed".
+
+model CreditNote {
+  id             String   @id @default(uuid()) @db.Uuid
+  shop_id        String   @db.Uuid
+  session_id     String   @db.Uuid
+  /// Null when the reversed bill was not a tax invoice (shop not GST-registered).
+  serial         Int?
+  reason         String
+  subtotal       Decimal  @db.Decimal(12, 2)
+  gst_total      Decimal  @db.Decimal(12, 2)
+  service_charge Decimal  @db.Decimal(12, 2)
+  rounding       Decimal  @db.Decimal(12, 2)
+  total          Decimal  @db.Decimal(12, 2)
+  issued_at      DateTime @default(now()) @db.Timestamptz(6)
+  issued_by      String   @db.Uuid
+
+  shop    Shop         @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  session TableSession @relation(fields: [shop_id, session_id], references: [shop_id, id], onDelete: Restrict)
+  issuer  User         @relation(fields: [shop_id, issued_by], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, session_id])
+  @@unique([shop_id, serial])
+  @@index([shop_id, issued_at])
+  @@map("credit_notes")
+}
+
+// ─── day_reconciliations (Phase 6) ───────────────────────────────────────────
+// One row per business day: cash counted at the counter (declared blind by staff) and the amount the
+// owner sees credited in the bank / mBoB statement. Compared against served revenue -> one variance.
+
+model DayReconciliation {
+  id               String    @id @default(uuid()) @db.Uuid
+  shop_id          String    @db.Uuid
+  business_date    DateTime  @db.Date
+  cash_declared    Decimal?  @db.Decimal(12, 2)
+  cash_declared_by String?   @db.Uuid
+  cash_declared_at DateTime? @db.Timestamptz(6)
+  bank_credited    Decimal?  @db.Decimal(12, 2)
+  bank_entered_by  String?   @db.Uuid
+  bank_entered_at  DateTime? @db.Timestamptz(6)
+  note             String?
+
+  shop    Shop  @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  cash_by User? @relation("CashDeclarer", fields: [shop_id, cash_declared_by], references: [shop_id, id], onDelete: Restrict)
+  bank_by User? @relation("BankEnterer", fields: [shop_id, bank_entered_by], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@unique([shop_id, business_date])
+  @@map("day_reconciliations")
+}
+
+// ─── 11. subscriptions (+ payments) ──────────────────────────────────────────
+// What the shop pays us. Recorded by hand: we never take money in-app (D-01).
+
+model Subscription {
+  id         String             @id @default(uuid()) @db.Uuid
+  shop_id    String             @db.Uuid
+  plan       SubscriptionPlan
+  status     SubscriptionStatus @default(trialing)
+  period_end DateTime           @db.Timestamptz(6)
+  amount     Decimal            @db.Decimal(12, 2)
+  created_at DateTime           @default(now()) @db.Timestamptz(6)
+
+  shop     Shop      @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  payments Payment[]
+
+  @@unique([shop_id, id])
+  @@index([shop_id, status])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id              String   @id @default(uuid()) @db.Uuid
+  shop_id         String   @db.Uuid
+  subscription_id String?  @db.Uuid
+  amount          Decimal  @db.Decimal(12, 2)
+  method          String // free text: "mBoB", "cash", "bank transfer"
+  reference       String? // journal / transaction number from the bank app
+  received_at     DateTime @db.Timestamptz(6)
+  recorded_by     String // platform operator who entered it, not a shop user
+
+  shop         Shop          @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  subscription Subscription? @relation(fields: [shop_id, subscription_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@index([shop_id, received_at])
+  @@map("payments")
+}

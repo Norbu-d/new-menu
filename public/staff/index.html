@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<title>Order board</title>
+<link rel="manifest" href="/staff/manifest.webmanifest">
+<link rel="icon" href="/staff/icon.svg">
+<link rel="stylesheet" href="/staff/app.css">
+</head>
+<body>
+<header id="top">
+  <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13h16a8 8 0 0 1-16 0zM12 13V9M8 6c0-2 2-2 2-4M14 6c0-2 2-2 2-4"/></svg></span>
+  <b id="shopline">Order board</b>
+  <span class="conn"><span id="conn" class="dot off"></span><span id="connl">Offline</span></span>
+  <span id="queue" hidden></span>
+  <nav id="tabs" hidden>
+    <button type="button" data-tab="orders" class="on">Orders</button>
+    <button type="button" data-tab="bills">Bills</button>
+    <button type="button" data-tab="menu">Sold out</button>
+  </nav>
+  <button type="button" id="logout" class="lock" hidden aria-label="Lock this tablet"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button>
+</header>
+<div id="sound" class="banner" hidden>Tap anywhere to turn on the new-order sound</div>
+<div id="alert" class="banner hot" hidden></div>
+<main id="app"></main>
+<div id="toast" role="status" hidden></div>
+<script src="/staff/app.js" defer></script>
+</body>
+</html>
