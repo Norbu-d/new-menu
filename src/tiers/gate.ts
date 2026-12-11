@@ -7,13 +7,13 @@ import { AppError } from "../lib/errors.js";
 /**
  * Every /owner and /staff route is FULL-TIER ONLY unless listed here. Allow-list, not deny-list, so a
  * new report or board route is gated by default instead of by remembering to. Lite tiers keep what
- * they need to run a menu: the UI shells, menu, tables/QR, and shop settings. tests/tiers.test.ts pins
+ * they need to run a menu: the UI shells, menu, tables/QR, shop settings and the owner account. tests/tiers.test.ts pins
  * the exact gated set. A gated route with no auth guard fails at boot (see registerTierGate).
  */
 export const LITE_TIER_OK: RegExp[] = [
   /^\/(owner|staff)\/?$/, // UI shells: they explain the plan instead of erroring
   /^\/(owner|staff)\/[\w-]+\.(html|js|css|svg|webmanifest)$/, // static shell files
-  /^\/owner\/(menu|tables|shop)(\/|$)/,
+  /^\/owner\/(menu|tables|shop|account)(\/|$)/, // account: every plan can change its password
   /^\/staff\/events$/, // needs a ticket, and tickets come only from a gated route
 ];
 

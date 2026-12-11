@@ -36,9 +36,10 @@ Options: `--slug` (link name, default from the name), `--gst --tin <TIN>`, `--pr
 ## 3. Hand over
 
 Send the owner: dashboard link (`/owner/`), email, temporary password, staff PIN. They then:
-1. **Tables & QR** → Print all QR codes, stick one on each table.
-2. Open `/staff/` on the kitchen tablet, sign in once with the owner email and password, then staff use the PIN.
-3. Check the menu under **Menu**, fix prices, mark sold-out dishes.
+1. **Settings** → change the temporary password.
+2. **Tables & QR** → Print all QR codes, stick one on each table.
+3. Open `/staff/` on the kitchen tablet, sign in once with the owner email and password, then staff use the PIN.
+4. Check the menu under **Menu**, fix prices, mark sold-out dishes.
 
 ## Re-running
 
@@ -56,7 +57,8 @@ The production image has no TypeScript runner; run the compiled command in the m
 
 The container runs as the `node` user: the mounted folder must be writable by it for the results file.
 
-## Not yet possible (owners must ask you)
+## After handover
 
-- Changing the owner password or staff PIN: no screen for it yet. To reset, delete and re-create is not an option once there are orders; this needs a small owner settings feature.
-- Uploading their own dish photos.
+Owners change their own password and the staff PIN under **Settings** (`src/owner/account.ts`). Ask them to replace the temporary password on day one, and to change the PIN whenever a staff member leaves.
+
+Not yet possible: owners uploading their own dish photos.

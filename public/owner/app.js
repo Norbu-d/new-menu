@@ -371,6 +371,38 @@
             .then(function (x) { if (x.ok) { err.textContent = ""; toast("Settings saved."); $("#shop").textContent = x.body.shop.name; } else err.textContent = errMsg(x, "The settings were not saved."); });
         } } }))));
 
+      // Your password: replaces the one handed over at setup. Other browsers are signed out.
+      var pw = { cur: h("input", { type: "password", autocomplete: "current-password" }), next: h("input", { type: "password", autocomplete: "new-password", minlength: "8" }), again: h("input", { type: "password", autocomplete: "new-password" }) };
+      var pwErr = h("p", { cls: "err", role: "alert" });
+      app.appendChild(card(cardHead("Your password", "Change the password you were given at setup. Any other browser signed in as you is signed out within 15 minutes."),
+        h("div", { cls: "row" }, h("label", { cls: "grow" }, "Current password", pw.cur), h("label", { cls: "grow" }, "New password (8+ characters)", pw.next), h("label", { cls: "grow" }, "New password again", pw.again),
+          h("button", { type: "button", cls: "btn", text: "Change password", on: { click: function () {
+            if (pw.next.value.length < 8) { pwErr.textContent = "Use at least 8 characters."; return; }
+            if (pw.next.value !== pw.again.value) { pwErr.textContent = "The two new passwords are not the same."; return; }
+            api("POST", "/owner/account/password", { current_password: pw.cur.value, new_password: pw.next.value }).then(function (x) {
+              if (!x.ok) { pwErr.textContent = errMsg(x, "The password was not changed."); return; }
+              S.token = x.body.access_token; pwErr.textContent = ""; pw.cur.value = pw.next.value = pw.again.value = "";
+              toast("Password changed.");
+            });
+          } } })), pwErr));
+
+      // Staff PIN: one PIN for the shop's kitchen tablets. Changing it locks every tablet at once.
+      var pin = { next: h("input", { type: "password", inputmode: "numeric", autocomplete: "off", maxlength: "8" }), again: h("input", { type: "password", inputmode: "numeric", autocomplete: "off", maxlength: "8" }) };
+      var pinErr = h("p", { cls: "err", role: "alert" });
+      app.appendChild(card(cardHead("Staff PIN", "The PIN staff type to unlock the kitchen tablet. Change it when someone leaves."),
+        h("div", { cls: "row" }, h("label", { cls: "grow" }, "New PIN (4 to 8 digits)", pin.next), h("label", { cls: "grow" }, "New PIN again", pin.again),
+          h("button", { type: "button", cls: "btn", text: "Change PIN", on: { click: function () {
+            if (!/^\d{4,8}$/.test(pin.next.value)) { pinErr.textContent = "The PIN must be 4 to 8 digits."; return; }
+            if (pin.next.value !== pin.again.value) { pinErr.textContent = "The two PINs are not the same."; return; }
+            ask("Change the staff PIN?", "Every kitchen tablet locks within 15 minutes, and staff unlock it with the new PIN. Tell them before you change it.", "Change PIN", function () {
+              api("POST", "/owner/account/staff-pin", { pin: pin.next.value }).then(function (x) {
+                if (!x.ok) { pinErr.textContent = errMsg(x, "The PIN was not changed."); return; }
+                pinErr.textContent = ""; pin.next.value = pin.again.value = "";
+                toast("Staff PIN changed. Tell your staff the new one.");
+              });
+            });
+          } } })), pinErr));
+
       var plan = h("p", null, "Your plan: ", h("b", { text: PLAN[s.tier] || s.tier }));
       if (s.tier === "sink") {
         var sinkTarget = h("input", { value: s.sink_target || "", placeholder: "-1001234567890" }), sinkErr = h("p", { cls: "err", role: "alert" });

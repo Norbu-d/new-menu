@@ -41,6 +41,13 @@ export const MenuItemUpdate = MenuItemCreate.partial();
 export const TableCreate = z.object({ label: z.string().trim().min(1).max(20) });
 export const TableUpdate = z.object({ label: z.string().trim().min(1).max(20).optional(), active: z.boolean().optional() });
 
+export const PasswordChange = z.object({
+  current_password: z.string().min(1).max(256),
+  new_password: z.string().min(8, "Use at least 8 characters.").max(256),
+});
+
+export const StaffPinChange = z.object({ pin: z.string().regex(/^\d{4,8}$/, "The PIN must be 4 to 8 digits.") });
+
 export const ShopUpdate = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   tin: z.string().trim().min(3).max(30).nullable().optional(),

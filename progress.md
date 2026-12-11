@@ -12,8 +12,10 @@
 
 ## CURRENT STATE
 - **Active phase:** none in code. All phases 0-8 built; go-live items below.
-- **Last completed:** Phase 8 — Lite tiers (`shops.tier` menu_only | sink | full, allow-list route gate, server-side Telegram sink, `ops/set-tier.mjs`). 116 tests green. Deploy: `ops/deploy.sh` (see `docs/phases/phase-7-deploy-backups.md`). Dev setup: `npm run db:up`, copy `.env.example` to `.env`, `npm run migrate`, `npm run db:app-role`, `npm run seed`, `npm run dev`.
-- **NEXT ACTION:** Browser pass on a phone + tablet (customer cart, staff PWA offline queue, owner UI, QR sheet print). Nothing has been clicked through in a real browser yet; every check so far is automated or curl.
+- **Last completed (after phase 8):** white "Sport" redesign of all three UIs; self-hosted, credited dish photos (`public/dishes`, `src/menu/photos.ts`, credits at /credits); 41-dish demo menu; operator onboarding command `npm run new-shop` (one shop or a batch from spreadsheets, see `docs/onboarding.md`, code `src/onboard/`); owner Settings can change their password and the staff PIN (`src/owner/account.ts`). 132 tests green. Every flow was clicked through in headless Edge (customer order, staff accept/serve/pay, owner tables/menu/today/settings). Branch `rebuild-qr-ordering`.
+- **Dev setup:** `npm run db:up`, copy `.env.example` to `.env`, `npm run migrate`, `npm run db:app-role`, `npm run seed`, `npm run dev`. Deploy: `ops/deploy.sh` (see `docs/phases/phase-7-deploy-backups.md`). After `npm test`, the demo shop's GST flags are left off by a test: reset them or re-run the seed.
+- **NEXT ACTION:** Pilot on real hardware in one restaurant: a real phone scanning a printed QR, the staff tablet surviving a Wi-Fi drop (offline queue), QR sheet on a real printer, thermal receipt if used.
+- **Not built yet:** owners uploading their own dish photos (only name-matched stock photos today).
 - **Blockers:**
   - Confirm with an accountant: GST on the service charge (D-18). Dzongkha "MENU" label and item names need a native speaker.
   - SECURITY: the legacy app's Telegram bot token is in git history and was shipped in its browser bundle (`legacy/`, D-15). Revoke it in BotFather; the new sink keeps tokens server-side.
