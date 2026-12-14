@@ -120,3 +120,8 @@ dialog .danger{background:var(--ink);color:#fff;text-align:center}
 .other .err{margin:6px 0;font-size:.88rem}.other .yes{width:100%}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:13px 22px;border-radius:999px;max-width:90%;z-index:9;font-weight:600;box-shadow:0 16px 36px rgba(20,20,23,.3)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.apps{max-width:480px}.apps p{margin:6px 0 12px;line-height:1.45}
+.app-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.app-grid button{margin:0;text-align:center;font-weight:700;min-height:56px}
+.app-grid .wide{grid-column:1/-1;font-weight:650}

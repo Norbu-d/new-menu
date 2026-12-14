@@ -54,6 +54,11 @@
   }
   function card() { var c = h("section", { cls: "card" }); for (var i = 0; i < arguments.length; i++) if (arguments[i] != null) c.appendChild(typeof arguments[i] === "string" ? document.createTextNode(arguments[i]) : arguments[i]); return c; }
   function cardHead(title, sub, right) { return h("div", { cls: "card-h" }, h("div", null, h("h2", { text: title }), sub ? h("p", { cls: "muted", text: sub, style: "margin:2px 0 0" }) : null), right || null); }
+  // ". mBoB Nu 1,200, DK Bank Nu 450": which bank statement to check for how much.
+  function appSplit(apps) {
+    if (!apps || !apps.length || (apps.length === 1 && !apps[0].app)) return "";
+    return ". " + apps.map(function (a) { return a.label + " " + nu(a.total); }).join(", ");
+  }
   function stat(ic, tone, label, value, foot, valCls) {
     return h("div", { cls: "stat" }, h("span", { cls: "chip " + tone }, icon(ic)), h("span", { cls: "lbl", text: label }), h("span", { cls: "val " + (valCls || ""), text: value }), foot ? h("span", { cls: "foot", text: foot }) : null);
   }
@@ -171,7 +176,7 @@
         left.appendChild(h("span", { cls: "tag", text: "Waiting for figures" }));
         left.appendChild(h("div", { cls: "lbl", text: longDate(date) }));
         left.appendChild(h("div", { cls: "fig", text: "Not checked yet" }));
-        left.appendChild(h("p", { text: (d.received.cash_declared == null ? "The counter has not counted the cash yet. " : "") + (d.received.bank_credited == null ? "Enter what your bank or mBoB statement shows, below." : "") }));
+        left.appendChild(h("p", { text: (d.received.cash_declared == null ? "The counter has not counted the cash yet. " : "") + (d.received.bank_credited == null ? "Enter what your bank apps received, below." : "") }));
       } else {
         var v = Number(d.variance);
         hero.classList.add(v === 0 ? "is-ok" : v < 0 ? "is-bad" : "is-warn");
@@ -183,14 +188,14 @@
       hero.appendChild(h("div", { cls: "hero-row" }, left, picker));
       app.appendChild(hero);
       app.appendChild(h("div", { cls: "grid" },
-        stat("plate", "indigo", "Food served", nu(d.served_revenue), d.billed.bills + " bills, " + nu(d.billed.total) + (Number(d.unbilled_served.value) ? ". On open tables: " + nu(d.unbilled_served.value) : "") + (Number(d.credit_notes) ? ". Credit notes −" + nu(d.credit_notes) : "")),
+        stat("plate", "indigo", "Food served", nu(d.served_revenue), d.billed.bills + (d.billed.bills === 1 ? " bill, " : " bills, ") + nu(d.billed.total) + (Number(d.unbilled_served.value) ? ". On open tables: " + nu(d.unbilled_served.value) : "") + (Number(d.credit_notes) ? ". Credit notes −" + nu(d.credit_notes) : "")),
         stat("cash", "green", "Cash counted", d.received.cash_declared == null ? "Not counted" : nu(d.received.cash_declared), "Cash bills came to " + nu(d.expected.cash) + (d.received.cash_declared_by ? ". Counted by " + d.received.cash_declared_by + ", " + time(d.received.cash_declared_at) : ""), d.received.cash_declared == null ? "warn" : ""),
-        stat("bank", "sky", "Bank and mBoB", d.received.bank_credited == null ? "Not entered" : nu(d.received.bank_credited), "mBoB and other bills came to " + nu(d.expected.bank), d.received.bank_credited == null ? "warn" : "")));
+        stat("bank", "sky", "Online payments", d.received.bank_credited == null ? "Not entered" : nu(d.received.bank_credited), "Online and other bills came to " + nu(d.expected.bank) + appSplit(d.billed.online_apps), d.received.bank_credited == null ? "warn" : "")));
       var bank = h("input", { type: "number", step: "0.01", min: "0", inputmode: "decimal", value: d.received.bank_credited || "", placeholder: "e.g. 12500" });
       var cash = h("input", { type: "number", step: "0.01", min: "0", inputmode: "decimal", value: d.received.cash_declared || "", placeholder: "Only to correct the count" });
       var note = h("input", { type: "text", maxlength: "300", value: d.note || "", placeholder: "Optional" });
-      app.appendChild(card(cardHead("Enter the day's figures", "From your bank or mBoB statement for " + longDate(date) + "."),
-        h("div", { cls: "row" }, h("label", { cls: "grow" }, "Bank and mBoB credited (Nu)", bank), h("label", { cls: "grow" }, "Cash counted (Nu)", cash), h("label", { cls: "grow" }, "Note", note),
+      app.appendChild(card(cardHead("Enter the day's figures", "Add up what every bank app received for " + longDate(date) + "."),
+        h("div", { cls: "row" }, h("label", { cls: "grow" }, "Online received, all banks (Nu)", bank), h("label", { cls: "grow" }, "Cash counted (Nu)", cash), h("label", { cls: "grow" }, "Note", note),
           h("button", { type: "button", cls: "btn", text: "Save figures", on: { click: function () {
             var body = { note: note.value || null };
             if (bank.value !== "") body.bank_credited = bank.value;

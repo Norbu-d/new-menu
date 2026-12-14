@@ -284,16 +284,37 @@
       var u = URL.createObjectURL(b); if (w) w.location = u; else location.href = u;
     }).catch(function () { if (w) w.close(); toast("Could not open the bill."); });
   }
+  // Same keys and order as src/billing/paymentApps.ts.
+  var APPS = [["mbob", "mBoB"], ["mpay", "BNB mPay"], ["tbank", "T Bank"], ["dk", "DK Bank"], ["bdbl", "BDBL"], ["dpnb", "Druk PNB"], ["other_app", "Another app"]];
+  // Runs inside the tap that confirmed payment, so the receipt tab is not blocked as a popup.
+  function closeBill(s, body) {
+    var tab = window.open("", "_blank");
+    api("POST", "/staff/sessions/" + s.id + "/close", body).then(function (r) {
+      if (!r.ok) { if (tab) tab.close(); return toast((r.body && r.body.error && r.body.error.message) || "Could not close the bill."); }
+      toast((r.body.document.number ? "Invoice " + r.body.document.number : "Bill") + " issued: Nu " + r.body.document.total);
+      openDoc(s.id, "pdf", tab);
+    }).catch(function () { if (tab) tab.close(); toast("Needs a connection to close a bill."); });
+  }
   function payBill(s, method) {
-    var how = { cash: "cash", mbob: "mBoB", other: "another method" }[method];
+    var how = { cash: "cash", other: "another method" }[method];
     ask("Table " + s.table + " paid Nu " + s.total_so_far + "?", "Paid by " + how + ". This closes the bill and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
-      var tab = window.open("", "_blank");
-      api("POST", "/staff/sessions/" + s.id + "/close", { payment_method: method }).then(function (r) {
-        if (!r.ok) { if (tab) tab.close(); return toast((r.body && r.body.error && r.body.error.message) || "Could not close the bill."); }
-        toast((r.body.document.number ? "Invoice " + r.body.document.number : "Bill") + " issued: Nu " + r.body.document.total);
-        openDoc(s.id, "pdf", tab);
-      }).catch(function () { if (tab) tab.close(); toast("Needs a connection to close a bill."); });
+      closeBill(s, { payment_method: method });
     });
+  }
+  // Online: tapping the app the customer paid with is the confirmation, so it stays two taps like cash.
+  function payOnline(s) {
+    var d = h("dialog", { cls: "apps" });
+    function shut() { d.close(); d.remove(); }
+    d.appendChild(h("h3", { text: "Table " + s.table + " paid Nu " + s.total_so_far + " online" }));
+    d.appendChild(h("p", { cls: "muted", text: "Check the payment on the customer's screen, then tap the app they paid with. This closes the bill and issues the receipt." }));
+    var grid = h("div", { cls: "app-grid" });
+    APPS.forEach(function (a) {
+      grid.appendChild(h("button", { type: "button", cls: a[0] === "other_app" ? "wide" : "", text: a[1], on: { click: function () { shut(); closeBill(s, { payment_method: "online", payment_app: a[0] }); } } }));
+    });
+    d.appendChild(grid);
+    d.appendChild(h("button", { type: "button", cls: "danger", text: "Not yet", on: { click: shut } }));
+    d.addEventListener("cancel", function () { d.remove(); });
+    document.body.appendChild(d); d.showModal();
   }
   function renderBills() {
     var wrap = h("div", { cls: "cols bills" });
@@ -315,8 +336,8 @@
         } } })));
       } else {
         var pay = h("div", { cls: "acts" });
-        [["cash", "Paid: Cash"], ["mbob", "Paid: mBoB"], ["other", "Other"]].forEach(function (m) {
-          var b = h("button", { type: "button", cls: m[0] === "other" ? "cancel" : "go", text: m[1], on: { click: function () { payBill(s, m[0]); } } });
+        [["cash", "Paid: Cash"], ["online", "Paid online"], ["other", "Other"]].forEach(function (m) {
+          var b = h("button", { type: "button", cls: m[0] === "other" ? "cancel" : "go", text: m[1], on: { click: function () { if (m[0] === "online") payOnline(s); else payBill(s, m[0]); } } });
           if (busy) b.disabled = true;
           pay.appendChild(b);
         });

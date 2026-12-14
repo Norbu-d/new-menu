@@ -1,5 +1,5 @@
-const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "8429904768:AAGj4Kw3VnF_8a52mvObuUmgM7fBNP8liWE";
-const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID || "-1003965631670";
+const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
+const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
 
 export async function sendOrderToTelegram(tableNumber, cartItems) {
   const orderLines = cartItems.map(item =>

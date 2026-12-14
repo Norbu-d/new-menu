@@ -38,8 +38,8 @@ async function serve(id: string) {
   await move(id, "pending", "preparing");
   await move(id, "preparing", "served");
 }
-async function closeBill(sessionId: string, method: string) {
-  const r = await app.inject({ method: "POST", url: `/staff/sessions/${sessionId}/close`, headers: bearer(worker), payload: { payment_method: method } });
+async function closeBill(sessionId: string, method: string, payment_app?: string) {
+  const r = await app.inject({ method: "POST", url: `/staff/sessions/${sessionId}/close`, headers: bearer(worker), payload: { payment_method: method, payment_app } });
   assert.equal(r.statusCode, 200, r.body);
 }
 
@@ -99,9 +99,9 @@ describe("one-number reconciliation", () => {
     const a = await order("A", [{ item_id: S.itemId, qty: 2 }]); // 360 cash
     await serve(a.id);
     await closeBill(a.session_id, "cash");
-    const b = await order("B", [{ item_id: momo, qty: 1 }]); // 120 mBoB
+    const b = await order("B", [{ item_id: momo, qty: 1 }]); // 120 online, DK Bank
     await serve(b.id);
-    await closeBill(b.session_id, "mbob");
+    await closeBill(b.session_id, "online", "dk");
     const c = await order("C", [{ item_id: S.itemId, qty: 1 }]); // 180 served, table still open
     await serve(c.id);
     const d = await order("D", [{ item_id: momo, qty: 3 }]); // accepted then cancelled: the fraud signature
@@ -117,7 +117,9 @@ describe("one-number reconciliation", () => {
     assert.equal(d.date, today);
     assert.equal(d.status, "incomplete");
     assert.equal(d.served_revenue, "660.00");
-    assert.deepEqual([d.billed.cash, d.billed.mbob, d.unbilled_served.value], ["360.00", "120.00", "180.00"]);
+    assert.deepEqual([d.billed.cash, d.billed.online, d.unbilled_served.value], ["360.00", "120.00", "180.00"]);
+    assert.deepEqual(d.billed.online_apps, [{ app: "dk", label: "DK Bank", total: "120.00" }]);
+    assert.equal(d.expected.bank, "120.00");
     assert.equal(d.variance, null);
   });
 

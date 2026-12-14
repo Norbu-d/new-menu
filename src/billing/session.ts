@@ -98,7 +98,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   app.post("/staff/sessions/:id/close", { preHandler: requireStaff }, async (req) => {
     const auth = authOf(req);
     const { id } = SessionParams.parse(req.params);
-    const { payment_method } = CloseBody.parse(req.body);
+    const { payment_method, payment_app } = CloseBody.parse(req.body);
 
     const doc = await withTenant(auth.shop_id, async (tx) => {
       await lockSession(tx, id);
@@ -125,6 +125,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         number: serial != null ? formatSerial(shop.invoice_prefix, serial) : null,
         issuedAt: now,
         paymentMethod: payment_method,
+        paymentApp: payment_app,
       });
       await tx.tableSession.update({
         where: { id },
@@ -133,6 +134,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
           closed_at: now,
           paid_at: now,
           payment_method,
+          payment_app,
           subtotal: bill.subtotal,
           gst_total: bill.gst_total,
           service_charge: bill.service_charge,
@@ -147,7 +149,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
     });
 
     publish(auth.shop_id, { type: "session.updated", session_id: id });
-    req.log.info({ session_id: id, number: doc.number, total: doc.total, payment_method, device_id: auth.device_id }, "session closed");
+    req.log.info({ session_id: id, number: doc.number, total: doc.total, payment_method, payment_app, device_id: auth.device_id }, "session closed");
     return { document: doc };
   });
 

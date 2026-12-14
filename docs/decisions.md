@@ -99,3 +99,21 @@ never stored, so idempotency is an in-memory 15-minute map (a restart can at wor
 message). Tier is set by the operator (`ops/set-tier.mjs`), never by the owner API. Full-tier-only
 routes are everything under /owner and /staff not on a short allow-list, applied in an `onRoute` hook; a test pins the gated set, so a new report
 route is gated by default rather than by remembering to.
+
+**D-21 — "Online" is one payment method; the bank app is a detail.** Customers pay with whichever
+bank app they have (mBoB, BNB mPay, T Bank, DK Bank, BDBL, Druk PNB), so a bill is closed as cash,
+online or other, and an online bill also records the app (`table_sessions.payment_app`). Separate
+enum values per bank were rejected: every new bank would need a migration. The app is still kept,
+because an owner with accounts at two banks checks each statement separately; Today shows online
+takings split by app. The old `mbob` value stays in the enum for history: past bills were moved to
+online + mBoB, and a tablet still running the cached older board that sends `mbob` is mapped the
+same way. Still no payment processing (D-01): staff confirm the transfer on the customer's screen.
+
+**D-22 — Owner login pauses after repeated wrong passwords, counted in memory.** Staff PINs already
+lock per device (D-07), but the owner login is open to the internet with no device behind it. After
+10 wrong passwords for one email, or 20 from one address, within 15 minutes, login answers 429 until
+the window ends; a correct password clears that email's count. Counted per email so a guesser who
+changes address is still stopped, and per address so one address cannot spray many emails. A
+lockout column in the database was rejected for now: the app is one process, and a stranger could
+then lock an owner out for longer. Move the counts to Postgres or Redis if the app ever runs as
+more than one process.

@@ -62,8 +62,9 @@ enum OrderStatus {
 
 enum PaymentMethod {
   cash
-  mbob
+  online
   other
+  mbob // legacy: old bills were moved to online + payment_app "mbob"; clients sending it are mapped the same way
 }
 
 enum SubscriptionPlan {
@@ -256,6 +257,8 @@ model TableSession {
   closed_at      DateTime?      @db.Timestamptz(6)
   paid_at        DateTime?      @db.Timestamptz(6)
   payment_method PaymentMethod?
+  /// Which bank app paid an online bill (keys in src/billing/paymentApps.ts). Null for cash and other.
+  payment_app    String?
   subtotal       Decimal        @default(0) @db.Decimal(12, 2)
   gst_total      Decimal        @default(0) @db.Decimal(12, 2)
   service_charge Decimal        @default(0) @db.Decimal(12, 2)

@@ -6,12 +6,13 @@ import { withTenant, type Tx } from "../db/tenant.js";
 import { businessDate } from "../lib/businessDay.js";
 import { AppError, badRequest } from "../lib/errors.js";
 import { DateStr, dayRange, money } from "./period.js";
+import { appLabel } from "../billing/paymentApps.js";
 
 /**
  * The headline screen (D-19). For one business day:
  *   served revenue = paid bills (net of credit notes issued that day)
  *                  + served food still sitting on open (unbilled) tables
- *   received       = cash declared at the counter + bank/mBoB credited (typed by the owner)
+ *   received       = cash declared at the counter + bank apps credited (typed by the owner)
  *   VARIANCE       = received - served revenue      (negative = money missing)
  */
 const Amount = z.union([z.number(), z.string()]).transform((v, ctx) => {
@@ -36,18 +37,32 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
   const { start, end } = dayRange(date, shop.business_day_cutoff);
 
   const paid = await tx.tableSession.groupBy({
-    by: ["payment_method"],
+    by: ["payment_method", "payment_app"],
     where: { status: "paid", paid_at: { gte: start, lt: end } },
     _sum: { total: true },
     _count: true,
   });
-  const byMethod = { cash: ZERO, mbob: ZERO, other: ZERO };
+  const byMethod = { cash: ZERO, online: ZERO, other: ZERO };
+  // Online bills per bank app, so each bank statement can be checked on its own.
+  const byApp = new Map<string, Prisma.Decimal>();
   let bills = 0;
   for (const p of paid) {
-    if (p.payment_method) byMethod[p.payment_method] = p._sum.total ?? ZERO;
+    const sum = p._sum.total ?? ZERO;
     bills += p._count;
+    if (!p.payment_method) continue;
+    // A legacy "mbob" row (closed before the backfill) is an online payment made with mBoB.
+    const online = p.payment_method === "online" || p.payment_method === "mbob";
+    const key: keyof typeof byMethod = online ? "online" : p.payment_method === "cash" ? "cash" : "other";
+    byMethod[key] = byMethod[key].add(sum);
+    if (online) {
+      const app = p.payment_method === "mbob" ? "mbob" : (p.payment_app ?? "");
+      byApp.set(app, (byApp.get(app) ?? ZERO).add(sum));
+    }
   }
-  const billed = byMethod.cash.add(byMethod.mbob).add(byMethod.other);
+  const billed = byMethod.cash.add(byMethod.online).add(byMethod.other);
+  const onlineApps = [...byApp.entries()]
+    .map(([app, total]) => ({ app: app || null, label: appLabel(app) ?? "Online", total: money(total) }))
+    .sort((a, b) => Number(b.total) - Number(a.total));
   const credited = (await tx.creditNote.aggregate({ where: { issued_at: { gte: start, lt: end } }, _sum: { total: true } }))._sum.total ?? ZERO;
 
   const [unbilledRow] = await tx.$queryRaw<{ v: Prisma.Decimal | null; tables: number }[]>`
@@ -72,10 +87,10 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
   return {
     date,
     served_revenue: money(servedRevenue),
-    billed: { bills, cash: money(byMethod.cash), mbob: money(byMethod.mbob), other: money(byMethod.other), total: money(billed) },
+    billed: { bills, cash: money(byMethod.cash), online: money(byMethod.online), other: money(byMethod.other), total: money(billed), online_apps: onlineApps },
     credit_notes: money(credited),
     unbilled_served: { value: money(unbilled), tables: unbilledRow?.tables ?? 0 },
-    expected: { cash: money(byMethod.cash), bank: money(byMethod.mbob.add(byMethod.other)) },
+    expected: { cash: money(byMethod.cash), bank: money(byMethod.online.add(byMethod.other)) },
     received: {
       cash_declared: rec?.cash_declared != null ? money(rec.cash_declared) : null,
       cash_declared_by: rec?.cash_by?.name ?? null,
@@ -101,7 +116,7 @@ export async function reconcileRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  /** Owner types the bank / mBoB credited figure (and may correct the cash figure, with a note). */
+  /** Owner types the bank-app credited figure (and may correct the cash figure, with a note). */
   app.put("/owner/reconcile/:date", { preHandler: requireOwner }, async (req) => {
     const { shop_id, user_id } = authOf(req);
     const date = DateStr.parse((req.params as { date?: string }).date);

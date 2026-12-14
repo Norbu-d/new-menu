@@ -46,8 +46,8 @@ const serve = async (f: Fixture, id: string) => {
   await move(f, id, "pending", "preparing");
   await move(f, id, "preparing", "served");
 };
-const close = (f: Fixture, sessionId: string, method = "cash", token = tok[f.shopId]!.worker) =>
-  app.inject({ method: "POST", url: `/staff/sessions/${sessionId}/close`, headers: bearer(token), payload: { payment_method: method } });
+const close = (f: Fixture, sessionId: string, method = "cash", token = tok[f.shopId]!.worker, extra: Record<string, string> = {}) =>
+  app.inject({ method: "POST", url: `/staff/sessions/${sessionId}/close`, headers: bearer(token), payload: { payment_method: method, ...extra } });
 
 before(async () => {
   G = await createShop("1212");
@@ -127,6 +127,11 @@ describe("closing a GST-registered table", () => {
     assert.match(pdf.rawPayload.toString("latin1"), /PROFORMA - NOT A TAX INVOICE/);
   });
 
+  it("refuses an unknown bank app", async () => {
+    const r = await close(G, sessionId, "online", undefined, { payment_app: "paypal" });
+    assert.equal(r.statusCode, 400);
+  });
+
   it("refuses to close while an order is still in the kitchen", async () => {
     const r = await close(G, sessionId);
     assert.equal(r.statusCode, 409);
@@ -136,6 +141,7 @@ describe("closing a GST-registered table", () => {
   it("issues a TAX INVOICE with the next serial, TIN, GST line and frozen snapshot", async () => {
     const pending = await ownerDb.order.findFirstOrThrow({ where: { session_id: sessionId, status: "pending" } });
     await move(G, pending.id, "pending", "cancelled", "customer left");
+    // A tablet still running the older board sends "mbob": it is stored as online via the mBoB app.
     const r = await close(G, sessionId, "mbob");
     assert.equal(r.statusCode, 200, r.body);
     const doc = r.json().document;
@@ -145,14 +151,15 @@ describe("closing a GST-registered table", () => {
 
     const s = await ownerDb.tableSession.findUniqueOrThrow({ where: { id: sessionId } });
     assert.equal(s.status, "paid");
-    assert.equal(s.payment_method, "mbob");
+    assert.equal(s.payment_method, "online");
+    assert.equal(s.payment_app, "mbob");
     assert.equal(s.invoice_serial, 1);
     assert.ok(s.paid_at && s.closed_by && s.bill_snapshot);
     assert.ok(s.subtotal.add(s.service_charge).add(s.gst_total).add(s.rounding).eq(s.total));
 
     const pdf = await app.inject({ method: "GET", url: `/staff/sessions/${sessionId}/bill.pdf`, headers: bearer(tok[G.shopId]!.worker) });
     const text = pdf.rawPayload.toString("latin1");
-    for (const want of ["TAX INVOICE", "DK-000001", "TIN: TEST-TIN-1", "GST 5%", "Exempt supplies", "Paid by: mBoB"]) assert.ok(text.includes(want), want);
+    for (const want of ["TAX INVOICE", "DK-000001", "TIN: TEST-TIN-1", "GST 5%", "Exempt supplies", "Paid by: Online \\(mBoB\\)"]) assert.ok(text.includes(want), want);
 
     const esc = await app.inject({ method: "GET", url: `/staff/sessions/${sessionId}/bill.escpos`, headers: bearer(tok[G.shopId]!.worker) });
     const bytes = esc.rawPayload;

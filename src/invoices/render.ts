@@ -1,5 +1,6 @@
 import type { InvoiceDoc } from "./document.js";
 import { pdfFromLines } from "./pdf.js";
+import { paidByLabel } from "../billing/paymentApps.js";
 
 /**
  * One 48-column text layout (80 mm thermal, Font A) drives both outputs:
@@ -11,7 +12,6 @@ export const COLS = 48;
 export type Style = "normal" | "bold" | "title";
 export type Line = { text: string; style: Style; center?: boolean };
 
-const METHOD: Record<string, string> = { cash: "Cash", mbob: "mBoB", other: "Other" };
 
 const ascii = (s: string) => s.normalize("NFKD").replace(/[^\x20-\x7e]/g, "?");
 const nu = (v: string) => Number(v).toFixed(2);
@@ -92,7 +92,7 @@ export function layout(doc: InvoiceDoc): Line[] {
   add(rule("="));
   add(two(doc.kind === "credit_note" ? "TOTAL CREDITED (Nu)" : "TOTAL (Nu)", nu(doc.total)), "bold");
   add(rule("="));
-  if (doc.payment_method) add(`Paid by: ${METHOD[doc.payment_method] ?? doc.payment_method}`);
+  if (doc.payment_method) add(`Paid by: ${paidByLabel(doc.payment_method, doc.payment_app)}`);
   if (doc.in_kitchen) add(`Note: ${doc.in_kitchen} order(s) still in the kitchen, not on this bill.`);
   if (reg) add(doc.shop.prices_include_gst ? `Menu prices include ${rate}% GST.` : `GST ${rate}% added to menu prices.`);
   L.push({ text: "", style: "normal" });

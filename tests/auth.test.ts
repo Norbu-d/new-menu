@@ -4,6 +4,7 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildServer } from "../src/server.js";
 import { prisma } from "../src/db/client.js";
 import { createShop, dropShop, ownerDb, type Fixture } from "./helpers.js";
+import { MAX_PER_EMAIL, resetLoginLimits } from "../src/auth/loginLimit.js";
 
 let app: FastifyInstance;
 let S: Fixture;
@@ -49,6 +50,24 @@ describe("owner login", () => {
     const res = await app.inject({ method: "POST", url: "/auth/owner/login", payload: { email: "not-an-email" } });
     assert.equal(res.statusCode, 400);
     assert.equal(res.json().error.code, "VALIDATION_FAILED");
+  });
+
+  it("pauses an email after 10 wrong passwords, even for the right one, without blocking other owners", async () => {
+    const attempt = (email: string, password: string, ip: string) =>
+      app.inject({ method: "POST", url: "/auth/owner/login", remoteAddress: ip, payload: { email, password } });
+    resetLoginLimits(); // the wrong-password test above already counted one
+    try {
+      for (let i = 0; i < MAX_PER_EMAIL; i++) assert.equal((await attempt(S.ownerEmail, "wrong-guess", `10.0.0.${i}`)).statusCode, 401);
+      const blocked = await attempt(S.ownerEmail, S.ownerPassword, "10.0.1.1");
+      assert.equal(blocked.statusCode, 429);
+      assert.equal(blocked.json().error.code, "TOO_MANY_ATTEMPTS");
+      assert.match(blocked.json().error.message, /Try again in 15 minutes/);
+      assert.equal((await attempt(other.ownerEmail, other.ownerPassword, "10.0.1.1")).statusCode, 200);
+      resetLoginLimits();
+      assert.equal((await attempt(S.ownerEmail, S.ownerPassword, "10.0.1.1")).statusCode, 200);
+    } finally {
+      resetLoginLimits();
+    }
   });
 
   it("issues a 15-minute access token and an httpOnly refresh cookie scoped to /auth", async () => {

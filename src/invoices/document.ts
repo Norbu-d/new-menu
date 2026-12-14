@@ -33,6 +33,8 @@ export type InvoiceDoc = {
   rounding: string;
   total: string;
   payment_method: string | null;
+  /** Bank app for an online payment (absent on documents issued before it existed). */
+  payment_app?: string | null;
   in_kitchen?: number;
   credit?: { reason: string; original_number: string | null; original_date: string };
 };
@@ -45,6 +47,7 @@ export function buildDoc(a: {
   number: string | null;
   issuedAt: Date;
   paymentMethod: string | null;
+  paymentApp?: string | null;
   inKitchen?: number;
 }): InvoiceDoc {
   const s = a.shop;
@@ -72,6 +75,7 @@ export function buildDoc(a: {
     rounding: b.rounding.toFixed(2),
     total: b.total.toFixed(2),
     payment_method: a.paymentMethod,
+    ...(a.paymentApp ? { payment_app: a.paymentApp } : {}),
     ...(a.inKitchen ? { in_kitchen: a.inKitchen } : {}),
   };
 }
