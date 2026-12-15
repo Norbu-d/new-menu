@@ -117,3 +117,38 @@ changes address is still stopped, and per address so one address cannot spray ma
 lockout column in the database was rejected for now: the app is one process, and a stranger could
 then lock an owner out for longer. Move the counts to Postgres or Redis if the app ever runs as
 more than one process.
+
+**D-23 — A dish can be taken off an order; the line is repriced and the removal is logged.**
+Guests change their minds about one dish far more often than a whole order. Removing part of a line
+lowers `order_items.qty` (adding to `removed_qty`) and recomputes its GST and total in the pricing
+mode it was ordered under. Because of that, every bill, revenue and cash check that sums order lines
+stays right with no change. Each removal is a row in the append-only `order_item_removals`, with the reason,
+the stage (before accept, while cooking, after serving), who did it, and its value in money, so the
+owner's Cancellations page still shows the value after the line reaches 0. The same rules apply as
+for cancelling an order: a reason is always needed, staff may remove until served, only the owner after
+serving, nobody once the bill is closed (a paid bill is refunded with a credit note). If every line
+reaches 0 the order is cancelled with an `order_events` row whose reason starts "All items removed: ".
+Reports skip those rows, because the removals are already counted. Removing a dish needs a
+connection: it changes the bill, so it is not put on the offline queue like Accept and Served.
+
+**D-24 — Kitchen board: New beside Cooking, a to-cook strip, a quieter alarm.** A 20-order test at
+1280×800 showed only 2 whole tickets on screen, and the alarm beeped every 3 seconds until every
+order was accepted. Cooks learn to ignore a sound like that. Now:
+- New and Cooking sit side by side and share the width by how many tickets each holds. Done tickets
+  sit behind a toggle.
+- A strip adds up every dish still to cook.
+- Tickets are smaller:
+  - the table number is large and shows "2 of 3" when a table has several tickets;
+  - drinks come last and in grey;
+  - notes are highlighted yellow.
+- The sound plays once per arriving order. If an order has waited 2 minutes, a reminder plays every 30
+  seconds and a red banner names the table.
+
+The same test now shows 8 whole tickets at 1280×800 and at 800×1280 (portrait). At 1024×600 it
+shows 3 to 5, against 1 before.
+
+**D-25 — Guests may cancel their own order until the kitchen accepts it.** The order status page
+offers "Changed your mind?" while the order is still New and the bill is open. It is safe before
+accept (nothing was cooked) and saves a trip to the counter. Once accepted, the guest is told to ask
+the staff, so after-accept cancels stay with a named staff member and on the Cancellations page. The
+request must come from the same site; holding the order link is enough, as for viewing it.

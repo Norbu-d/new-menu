@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { Prisma } from "@prisma/client";
 import { authOf, requireOwner } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
+import { ALL_REMOVED } from "../staff/lines.js";
 import { businessDateSql, dateOnly, money, rangeQuery } from "../reports/period.js";
 
 type DayRow = { d: Date; orders: number; served_value: Prisma.Decimal; gst: Prisma.Decimal };
@@ -40,16 +41,26 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       const top = await tx.$queryRaw<{ name: string; qty: number; value: Prisma.Decimal }[]>`
         SELECT oi.name_snapshot AS name, sum(oi.qty)::int AS qty, sum(oi.line_total) AS value
         FROM orders o JOIN order_items oi ON oi.order_id = o.id AND oi.shop_id = o.shop_id
-        WHERE o.shop_id = ${shop_id}::uuid AND o.status = 'served'
+        WHERE o.shop_id = ${shop_id}::uuid AND o.status = 'served' AND oi.qty > 0
           AND o.created_at >= ${r.start} AND o.created_at < ${r.end}
         GROUP BY 1 ORDER BY value DESC, qty DESC LIMIT 10`;
 
+      // Whole-order cancels plus items taken off orders, by the stage they happened at. An order
+      // emptied by removing its last items is counted through those removals, not twice.
       const [cancel] = await tx.$queryRaw<{ pre: number; post: number }[]>`
-        SELECT count(*) FILTER (WHERE from_status = 'pending')::int AS pre,
-               count(*) FILTER (WHERE from_status IN ('preparing', 'served'))::int AS post
-        FROM order_events
-        WHERE shop_id = ${shop_id}::uuid AND to_status = 'cancelled'
-          AND created_at >= ${r.start} AND created_at < ${r.end}`;
+        SELECT coalesce(sum(pre), 0)::int AS pre, coalesce(sum(post), 0)::int AS post FROM (
+          SELECT count(*) FILTER (WHERE from_status = 'pending') AS pre,
+                 count(*) FILTER (WHERE from_status IN ('preparing', 'served')) AS post
+          FROM order_events
+          WHERE shop_id = ${shop_id}::uuid AND to_status = 'cancelled'
+            AND created_at >= ${r.start} AND created_at < ${r.end}
+            AND (reason IS NULL OR reason NOT LIKE ${`${ALL_REMOVED}%`})
+          UNION ALL
+          SELECT count(*) FILTER (WHERE order_status = 'pending'),
+                 count(*) FILTER (WHERE order_status IN ('preparing', 'served'))
+          FROM order_item_removals
+          WHERE shop_id = ${shop_id}::uuid AND created_at >= ${r.start} AND created_at < ${r.end}
+        ) x`;
 
       const billed = await tx.tableSession.aggregate({
         where: { status: "paid", paid_at: { gte: r.start, lt: r.end } },

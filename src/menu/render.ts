@@ -30,7 +30,9 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
       const lines = o.items
         .map(
           (i) =>
-            `<div class="bl"><span><b class="bq">${i.qty}&times;</b> ${esc(i.name_snapshot)}${i.note ? ` <span class="muted">${esc(i.note)}</span>` : ""}</span><span class="num">${esc(formatNu(i.price_snapshot.mul(i.qty)))}</span></div>`,
+            i.qty === 0
+              ? `<div class="bl rm"><span><s><b class="bq">${i.removed_qty}&times;</b> ${esc(i.name_snapshot)}</s> <span class="muted">removed, not charged</span></span><span class="num">${esc(formatNu(i.price_snapshot.mul(0)))}</span></div>`
+              : `<div class="bl"><span><b class="bq">${i.qty}&times;</b> ${esc(i.name_snapshot)}${i.note ? ` <span class="muted">${esc(i.note)}</span>` : ""}${i.removed_qty ? ` <span class="muted">(${i.removed_qty} removed)</span>` : ""}</span><span class="num">${esc(formatNu(i.price_snapshot.mul(i.qty)))}</span></div>`,
         )
         .join("");
       const cls = o.status === "cancelled" ? " x" : o.id === highlightOrderId ? " mine" : "";
@@ -44,7 +46,7 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
   return `<section class="card bill" aria-label="Your table's bill so far"><div class="bh"><h2>Your table's bill so far</h2><span class="muted">${view.orders.length} ${view.orders.length === 1 ? "order" : "orders"}</span></div>${orders}
 <div class="tot">${shop.prices_include_gst ? "" : `<div class="tr muted"><span>Subtotal</span><span class="num">${esc(formatNu(view.subtotal))}</span></div>`}${gstRow}
 <div class="tr big"><span>Total so far</span><span class="num">${esc(formatNu(view.total))}</span></div></div>
-<p class="fine">Check this matches what you ordered. Cancelled orders are not charged. Any service charge is added at billing.</p></section>`;
+<p class="fine">Check this matches what you ordered. Cancelled orders and removed items are not charged. Any service charge is added at billing.</p></section>`;
 }
 
 /** Tile colourways, rotating dish by dish: pale grounds with one strong ink each, like product shots. */
@@ -138,7 +140,7 @@ export const MENU_CSS = `
 #none,.empty{text-align:center;color:var(--muted);padding:30px 0}
 .sent{background:#ECF7EF;border-color:#CDEBD5}.sent h2{color:#166534;margin:0 0 4px;font:800 1.05rem var(--display)}
 .bill{margin-top:16px}.bh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}.bh h2{margin:0;font:italic 900 1.1rem var(--display)}
-.o{padding:10px 0;border-top:1px dashed var(--line)}.o.x{opacity:.5}.o.x .bl{text-decoration:line-through}.o.mine{background:var(--red-soft);margin:0 -16px;padding:10px 16px;border-radius:12px}
+.o{padding:10px 0;border-top:1px dashed var(--line)}.o.x{opacity:.5}.bl.rm{opacity:.6}.o.x .bl{text-decoration:line-through}.o.mine{background:var(--red-soft);margin:0 -16px;padding:10px 16px;border-radius:12px}
 .oh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 .bl,.tr{display:flex;justify-content:space-between;gap:12px;font-size:.92rem;padding:2px 0}.bq{color:var(--red)}
 .tot{border-top:2px solid var(--ink);margin-top:6px;padding-top:8px}.big{font:800 1.15rem var(--display);padding-top:4px}

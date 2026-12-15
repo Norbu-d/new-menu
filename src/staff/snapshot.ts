@@ -3,6 +3,9 @@ import { totals } from "../lib/money.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
 
+/** Menu sections the counter pours rather than the kitchen cooks: listed apart on kitchen tickets. */
+const DRINK_SECTION = /\b(drinks?|beverages?|juices?|teas?|coffees?|bar|shakes?|lassis?|sodas?|soft drinks)\b/i;
+
 /**
  * Everything the board needs, in one payload. Sent in full on SSE connect, reconnect and after every
  * change (D-05: snapshots, not deltas), and by the 10 s polling fallback.
@@ -18,7 +21,10 @@ export async function buildSnapshot(shopId: string) {
       take: 200,
       include: {
         table: { select: { label: true } },
-        items: { select: { name_snapshot: true, qty: true, note: true }, orderBy: { name_snapshot: "asc" } },
+        items: {
+          select: { id: true, name_snapshot: true, qty: true, removed_qty: true, note: true, item: { select: { category: true } } },
+          orderBy: { name_snapshot: "asc" },
+        },
       },
     });
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
@@ -57,7 +63,7 @@ export async function buildSnapshot(shopId: string) {
         created_at: o.created_at.toISOString(),
         accepted_at: o.accepted_at?.toISOString() ?? null,
         completed_at: o.completed_at?.toISOString() ?? null,
-        items: o.items,
+        items: o.items.map(({ item, ...i }) => ({ ...i, drink: DRINK_SECTION.test(item.category) })),
       })),
       sessions,
       menu,

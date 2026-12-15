@@ -3,7 +3,7 @@
  * - Live: SSE with a short ticket; on failure, poll /staff/snapshot every 10 s and keep retrying SSE.
  * - Offline: status changes go into an IndexedDB queue with client-generated UUIDs (= order_events.id),
  *   applied optimistically, flushed when online. Replays are idempotent server-side.
- * - Alert: repeating sound + banner while any order is still "new" (not accepted).
+ * - Alert: one ding per new order; a reminder every 30 s once one has waited 2 minutes.
  * All customer text (item notes) is inserted with textContent, never innerHTML. */
 (function () {
   "use strict";
@@ -142,7 +142,7 @@
     api("GET", "/staff/snapshot").then(function (r) { if (r.ok) { onSnapshot(r.body); if (S.mode === "off") setMode("poll"); } })
       .catch(function () { setMode("off"); });
   }
-  function onSnapshot(s) { S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); flush(); }
+  function onSnapshot(s) { S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); alarm(); flush(); }
 
   // ---------- actions (offline-first) ----------
   function act(order, to, reason) {
@@ -177,45 +177,110 @@
   }
 
   // ---------- render ----------
+  // Kitchen view: a narrow "New" column (accept or cancel) beside a wide "Cooking" grid, oldest
+  // first in both. A strip on top adds up every dish still to cook. Finished tickets sit behind a
+  // toggle so they never push live ones off the screen.
   var seen = {}, seenReady = false;
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
     clear(app);
     if (S.tab === "menu") return renderMenu();
     if (S.tab === "bills") return renderBills();
-    var cols = { pending: [], preparing: [], done: [] };
-    S.snap.orders.forEach(function (o) { var e = effective(o); (e.status === "pending" ? cols.pending : e.status === "preparing" ? cols.preparing : cols.done).push(o); });
-    cols.done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
-    app.appendChild(h("div", { cls: "cols" },
-      column("New", cols.pending, "No new orders"), column("Preparing", cols.preparing, "Nothing cooking"), column("Done in the last 3 hours", cols.done.slice(0, 15), "")));
+    var pending = [], cooking = [], done = [];
+    S.snap.orders.forEach(function (o) { var st = effective(o).status; (st === "pending" ? pending : st === "preparing" ? cooking : done).push(o); });
+    done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
+    // Tickets per table, so the cook knows to send them out together.
+    var perTable = {};
+    pending.concat(cooking).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); })
+      .forEach(function (o) { (perTable[o.table] = perTable[o.table] || []).push(o.id); });
+    var ctx = { perTable: perTable };
+    app.appendChild(allDay(pending.concat(cooking), done.length));
+    var board = h("div", { cls: "kds" },
+      lane("New", "new", pending, "No new orders", ctx),
+      lane("Cooking", "cook", cooking, pending.length ? "Accept a new order to start it" : "Nothing cooking", ctx));
+    // Width follows the work: whichever lane holds more tickets gets more columns.
+    var w = function (n) { return Math.max(1, Math.min(n, 4)); };
+    board.children[0].style.flexGrow = String(w(pending.length));
+    board.children[1].style.flexGrow = String(w(cooking.length));
+    app.appendChild(board);
+    if (S.showDone) app.appendChild(doneList(done.slice(0, 30)));
     seenReady = true;
-    alarm(cols.pending.length);
+    alarm();
   }
-  function column(title, list, empty) {
-    var c = h("section", { cls: "col col-" + title.split(" ")[0].toLowerCase() }, h("h2", null, h("span", { text: title }), h("span", { cls: "cnt", text: String(list.length) })));
-    if (!list.length && empty) c.appendChild(h("div", { cls: "empty", text: empty }));
-    list.forEach(function (o) { c.appendChild(card(o)); });
+  function allDay(live, nDone) {
+    var food = {}, drinks = {};
+    live.forEach(function (o) { o.items.forEach(function (i) { if (i.qty > 0) { var m = i.drink ? drinks : food; m[i.name_snapshot] = (m[i.name_snapshot] || 0) + i.qty; } }); });
+    var strip = h("div", { cls: "allday", role: "region", "aria-label": "Dishes still to cook" });
+    var list = h("div", { cls: "ad-list" });
+    function chips(m, cls) {
+      Object.keys(m).sort(function (a, b) { return m[b] - m[a] || a.localeCompare(b); })
+        .forEach(function (k) { list.appendChild(h("span", { cls: "ad " + cls }, h("b", { text: String(m[k]) }), " " + k)); });
+    }
+    chips(food, "food"); chips(drinks, "drink");
+    if (!list.firstChild) list.appendChild(h("span", { cls: "ad-none", text: "Nothing to cook right now" }));
+    strip.appendChild(h("span", { cls: "ad-lbl", text: "To cook" }));
+    strip.appendChild(list);
+    strip.appendChild(h("button", { type: "button", cls: "ad-done" + (S.showDone ? " on" : ""), "aria-pressed": S.showDone ? "true" : "false",
+      text: (S.showDone ? "Hide done" : "Done") + " (" + nDone + ")", on: { click: function () { S.showDone = !S.showDone; render(); } } }));
+    return strip;
+  }
+  function lane(title, key, list, empty, ctx) {
+    var c = h("section", { cls: "lane lane-" + key }, h("h2", null, h("span", { text: title }), h("span", { cls: "cnt", text: String(list.length) })));
+    var body = h("div", { cls: "lane-body" });
+    if (!list.length) body.appendChild(h("div", { cls: "empty", text: empty }));
+    list.forEach(function (o) { body.appendChild(card(o, ctx)); });
+    c.appendChild(body);
     return c;
   }
-  function ageText(o) { var m = Math.max(0, Math.floor((Date.now() + (S.skew || 0) - Date.parse(o.created_at)) / 60000)); return m < 1 ? "now" : m + " min"; }
-  function card(o) {
-    var e = effective(o), st = e.status, done = st === "served" || st === "cancelled";
-    var age = h("span", { cls: "age" + (!done && Date.now() + (S.skew || 0) - Date.parse(o.created_at) > 15 * 60000 ? " late" : ""), text: done ? (st === "served" ? "Served" : "Cancelled") : ageText(o) });
-    // The board redraws whole; only a ticket that is new or just changed column animates in.
+  function ageMin(o) { return Math.max(0, Math.floor((Date.now() + (S.skew || 0) - Date.parse(o.created_at)) / 60000)); }
+  function ageText(o) { var m = ageMin(o); return m < 1 ? "now" : m + " min"; }
+  function card(o, ctx) {
+    var e = effective(o), st = e.status, m = ageMin(o);
+    var age = h("span", { cls: "age" + (m >= 15 ? " late" : m >= 10 ? " slow" : ""), text: ageText(o) });
+    // The board redraws whole; only a ticket that is new or just changed lane animates in.
     var key = o.id + ":" + st, fresh = seenReady && !seen[key]; seen[key] = 1;
-    var el = h("article", { cls: "card " + st + (e.queued ? " queued" : "") + (done ? " done" : "") + (fresh ? " fresh" : "") },
-      h("div", { cls: "head" }, h("span", { cls: "code", text: o.short_code }), h("span", { cls: "tbl", text: "Table " + o.table }), age));
-    if (done) return el;
+    var mine = ctx.perTable[o.table] || [o.id];
+    var el = h("article", { cls: "card " + st + (e.queued ? " queued" : "") + (fresh ? " fresh" : "") },
+      h("div", { cls: "head" },
+        h("span", { cls: "tbl" }, h("small", { text: "Table" }), " " + o.table),
+        mine.length > 1 ? h("span", { cls: "multi", title: "This table has " + mine.length + " tickets open", text: (mine.indexOf(o.id) + 1) + " of " + mine.length }) : null,
+        h("span", { cls: "meta" }, age, h("span", { cls: "oid", text: "#" + o.short_code }))));
+    // Food first, in the order it was written; drinks last and quieter, since the bar or the
+    // counter usually pours them. A line the guest took back stays visible, struck through.
     var ul = h("ul", { cls: "items" });
-    o.items.forEach(function (i) { ul.appendChild(h("li", null, i.qty + " × " + i.name_snapshot, i.note ? h("span", { cls: "n", text: "↳ " + i.note }) : null)); });
+    var lines = o.items.slice().sort(function (a, b) { return (a.drink ? 1 : 0) - (b.drink ? 1 : 0); });
+    var canEdit = (st === "pending" || st === "preparing") && !e.queued;
+    lines.forEach(function (i) {
+      var gone = i.qty === 0;
+      var txt = h("span", { cls: "it" }, h("b", { cls: "q", text: (gone ? i.removed_qty : i.qty) + "×" }), " " + i.name_snapshot,
+        i.removed_qty && !gone ? h("span", { cls: "rm", text: "(" + i.removed_qty + " removed)" }) : null,
+        gone ? h("span", { cls: "rm", text: "removed" }) : null);
+      var row = canEdit && !gone
+        ? h("button", { type: "button", cls: "line", "aria-label": i.qty + " " + i.name_snapshot + ". Tap to remove", on: { click: function () { askRemove(o, i); } } }, txt)
+        : h("div", { cls: "line" }, txt);
+      ul.appendChild(h("li", { cls: (i.drink ? "drink" : "food") + (gone ? " gone" : "") }, row, i.note && !gone ? h("span", { cls: "n", text: i.note }) : null));
+    });
     el.appendChild(ul);
     var acts = h("div", { cls: "acts" });
     if (st === "pending") acts.appendChild(h("button", { type: "button", cls: "go", text: "Accept", on: { click: function () { act(o, "preparing"); } } }));
     if (st === "preparing") acts.appendChild(h("button", { type: "button", cls: "serve", text: "Served", on: { click: function () { act(o, "served"); } } }));
-    acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Cancel", on: { click: function () { askReason(o); } } }));
+    acts.appendChild(h("button", { type: "button", cls: "more", "aria-label": "More for order " + o.short_code, text: "⋯", on: { click: function () { askReason(o); } } }));
     el.appendChild(acts);
     if (e.queued) el.appendChild(h("p", { cls: "muted", text: "Saved on this tablet, will sync when online." }));
     return el;
+  }
+  function doneList(list) {
+    var c = h("section", { cls: "donelist" }, h("h2", { text: "Done in the last 3 hours" }));
+    if (!list.length) c.appendChild(h("p", { cls: "muted", text: "Nothing finished yet." }));
+    var grid = h("div", { cls: "done-grid" });
+    list.forEach(function (o) {
+      var st = effective(o).status, at = o.completed_at ? new Date(o.completed_at) : null;
+      grid.appendChild(h("div", { cls: "dn " + st },
+        h("b", { text: "Table " + o.table }), h("span", { cls: "code-s", text: "#" + o.short_code }),
+        h("span", { cls: "st", text: (st === "served" ? "Served" : "Cancelled") + (at ? " " + at.toTimeString().slice(0, 5) : "") })));
+    });
+    c.appendChild(grid);
+    return c;
   }
   // In-app confirm, styled like the rest of the board (the browser's confirm() shows "localhost says").
   // onYes runs inside the tap itself, so it may open a new tab without the popup blocker stopping it.
@@ -231,25 +296,59 @@
     document.body.appendChild(d); d.showModal();
     d.querySelector(".yes").focus();
   }
-  function askReason(o) {
-    var d = h("dialog");
-    function pick(r) { d.close(); d.remove(); act(o, "cancelled", r); }
-    d.appendChild(h("h3", { text: "Cancel order " + o.short_code + "?" }));
-    d.appendChild(h("p", { cls: "muted", text: "The owner sees every cancellation and its reason." }));
-    ["Customer changed their mind", "Item out of stock", "Duplicate order"].forEach(function (r) { d.appendChild(h("button", { type: "button", text: r, on: { click: function () { pick(r); } } })); });
-    var other = h("div", { cls: "other" }), inp = h("input", { type: "text", maxlength: "140", placeholder: "Type the reason", "aria-label": "Reason for cancelling" }), oerr = h("p", { cls: "err" });
+  // Preset reasons plus "Other reason…", shared by cancelling an order and taking off a dish.
+  function reasons(d, presets, yesText, pick) {
+    presets.forEach(function (r) { d.appendChild(h("button", { type: "button", text: r, on: { click: function () { pick(r); } } })); });
+    var other = h("div", { cls: "other" }), inp = h("input", { type: "text", maxlength: "140", placeholder: "Type the reason", "aria-label": "Reason" }), oerr = h("p", { cls: "err" });
     other.hidden = true;
     other.appendChild(inp); other.appendChild(oerr);
-    other.appendChild(h("button", { type: "button", cls: "yes", text: "Cancel with this reason", on: { click: function () {
+    other.appendChild(h("button", { type: "button", cls: "yes", text: yesText, on: { click: function () {
       var r = inp.value.trim();
       if (r.length < 3) { oerr.textContent = "Write a few words so the owner knows why."; inp.focus(); return; }
       pick(r);
     } } }));
     d.appendChild(h("button", { type: "button", text: "Other reason…", on: { click: function (ev) { ev.currentTarget.hidden = true; other.hidden = false; inp.focus(); } } }));
     d.appendChild(other);
-    d.appendChild(h("button", { type: "button", cls: "danger", text: "Keep the order", on: { click: function () { d.close(); d.remove(); } } }));
-    d.addEventListener("cancel", function () { d.remove(); });
-    document.body.appendChild(d); d.showModal();
+  }
+  function modal(d) { d.addEventListener("cancel", function () { d.remove(); }); document.body.appendChild(d); d.showModal(); }
+  function askReason(o) {
+    var d = h("dialog");
+    function shut() { d.close(); d.remove(); }
+    d.appendChild(h("h3", { text: "Cancel the whole order #" + o.short_code + "?" }));
+    d.appendChild(h("p", { cls: "muted", text: "Table " + o.table + ". To take off only one dish, keep the order and tap that dish on the ticket. The owner sees every cancellation and its reason." }));
+    reasons(d, ["Customer changed their mind", "Item out of stock", "Duplicate order"], "Cancel with this reason", function (r) { shut(); act(o, "cancelled", r); });
+    d.appendChild(h("button", { type: "button", cls: "danger", text: "Keep the order", on: { click: shut } }));
+    modal(d);
+  }
+  // Take some or all of one dish off a ticket. Needs a connection: the bill changes with it, so it
+  // is not queued offline like Accept and Served.
+  function askRemove(o, i) {
+    var d = h("dialog", { cls: "rmv" }), n = 1;
+    function shut() { d.close(); d.remove(); }
+    var after = effective(o).status !== "pending";
+    d.appendChild(h("h3", { text: "Take off " + i.name_snapshot + "?" }));
+    d.appendChild(h("p", { cls: "muted", text: "Table " + o.table + ", order #" + o.short_code + ". The rest of the order stays and the bill drops by this dish." + (after ? " The owner sees dishes taken off after the order was accepted." : "") }));
+    if (i.qty > 1) {
+      var seg = h("div", { cls: "seg", role: "group", "aria-label": "How many to take off" });
+      [[1, "Remove 1"], [i.qty, "Remove all " + i.qty]].forEach(function (p) {
+        seg.appendChild(h("button", { type: "button", "aria-pressed": String(n === p[0]), text: p[1], on: { click: function (ev) {
+          n = p[0]; seg.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === ev.currentTarget)); });
+        } } }));
+      });
+      d.appendChild(seg);
+    }
+    reasons(d, ["Guest changed their mind", "Out of stock", "Ordered by mistake"], "Remove with this reason", function (r) { shut(); removeLine(o, i, n, r); });
+    d.appendChild(h("button", { type: "button", cls: "danger", text: "Keep it", on: { click: shut } }));
+    modal(d);
+  }
+  function removeLine(o, i, n, reason) {
+    api("POST", "/staff/orders/" + o.id + "/lines/" + i.id + "/remove", { action_id: uuid(), qty: n, reason: reason }).then(function (r) {
+      if (!r.ok) return toast((r.body && r.body.error && r.body.error.message) || "Could not remove it. Nothing was changed.");
+      if (!r.body.replay) { i.removed_qty += i.qty - r.body.qty_left; i.qty = r.body.qty_left; }
+      if (r.body.order_status === "cancelled") { o.status = "cancelled"; o.completed_at = new Date().toISOString(); }
+      toast(r.body.order_status === "cancelled" ? "Nothing left on #" + o.short_code + ", so the order is cancelled." : "Took off " + n + "× " + i.name_snapshot + ".");
+      render();
+    }).catch(function (e) { if (e.message !== "auth" && e.message !== "upgrade") toast("Needs a connection to remove a dish. Nothing was changed."); });
   }
   function renderMenu() {
     var wrap = h("div", { cls: "menu" }), cat = null;
@@ -348,36 +447,61 @@
     app.appendChild(wrap);
   }
 
-  // ---------- alert: repeats until every new order is accepted or cancelled ----------
+  // ---------- alert ----------
+  // One ding for each order that arrives. If one is still waiting after 2 minutes, a reminder every
+  // 30 seconds until someone accepts or cancels it. (A beep every 3 seconds trained cooks to ignore it.)
+  var WAIT_MS = 2 * 60000, rung = {}, alarmTimer = null;
   function unlockAudio() {
     if (S.audio) return;
     try { S.audio = new (window.AudioContext || window.webkitAudioContext)(); S.audio.resume(); S.soundOn = true; $("#sound").hidden = true; } catch (e) {}
   }
   document.addEventListener("pointerdown", unlockAudio, { capture: true });
-  function beep() {
+  function beep(urgent) {
     if (!S.audio) { $("#sound").hidden = false; return; }
     var t = S.audio.currentTime;
-    [0, 0.3].forEach(function (off) {
+    (urgent ? [0, 0.25, 0.5] : [0, 0.3]).forEach(function (off, k) {
       var o = S.audio.createOscillator(), g = S.audio.createGain();
-      o.frequency.value = 880; o.type = "square"; g.gain.setValueAtTime(0.0001, t + off);
-      g.gain.exponentialRampToValueAtTime(0.6, t + off + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.22);
-      o.connect(g); g.connect(S.audio.destination); o.start(t + off); o.stop(t + off + 0.25);
+      o.frequency.value = urgent ? 988 : k ? 1175 : 880; o.type = urgent ? "square" : "sine"; g.gain.setValueAtTime(0.0001, t + off);
+      g.gain.exponentialRampToValueAtTime(urgent ? 0.6 : 0.8, t + off + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.24);
+      o.connect(g); g.connect(S.audio.destination); o.start(t + off); o.stop(t + off + 0.26);
     });
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (navigator.vibrate) navigator.vibrate(urgent ? [200, 100, 200, 100, 200] : [200]);
   }
-  var alarmTimer = null;
-  function alarm(n) {
-    var a = $("#alert");
-    if (!n) { stopAlarm(); return; }
-    a.hidden = false; a.textContent = n === 1 ? "1 new order waiting" : n + " new orders waiting";
-    document.title = "(" + n + ") New order!";
-    if (!alarmTimer) { beep(); alarmTimer = setInterval(beep, 3000); }
+  function waiting() {
+    if (!S.snap) return [];
+    return S.snap.orders.filter(function (o) { return effective(o).status === "pending"; })
+      .sort(function (a, b) { return a.created_at.localeCompare(b.created_at); });
   }
-  function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; $("#alert").hidden = true; document.title = "Order board"; }
+  function alarm() {
+    var list = waiting(), next = {}, arrived = false;
+    list.forEach(function (o) { if (!rung[o.id]) arrived = true; next[o.id] = 1; });
+    rung = next;
+    if (!list.length) { stopAlarm(); return; }
+    if (arrived) beep(false);
+    banner(list);
+    if (!alarmTimer) alarmTimer = setInterval(remind, 30000);
+  }
+  function remind() {
+    var list = waiting();
+    if (!list.length) return stopAlarm();
+    if (Date.now() + (S.skew || 0) - Date.parse(list[0].created_at) >= WAIT_MS) beep(true);
+    banner(list);
+  }
+  function banner(list) {
+    var a = $("#alert"), old = list[0], m = ageMin(old), late = m * 60000 >= WAIT_MS;
+    // On the Orders tab the New lane already shows the count; the calm line is for the other tabs.
+    a.hidden = !late && S.tab === "orders";
+    a.className = "banner " + (late ? "hot" : "calm");
+    a.textContent = late
+      ? "Table " + old.table + " has waited " + m + " min. Accept or cancel it."
+      : list.length === 1 ? "1 new order" : list.length + " new orders";
+    document.title = "(" + list.length + ") New order";
+  }
+  function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; rung = {}; $("#alert").hidden = true; document.title = "Order board"; }
 
   // ---------- chrome ----------
   document.querySelectorAll("#tabs [data-tab]").forEach(function (b) {
-    b.addEventListener("click", function () { S.tab = b.dataset.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); }); render(); });
+    b.addEventListener("click", function () { S.tab = b.dataset.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); }); render(); alarm(); });
   });
   $("#logout").addEventListener("click", function () { req("POST", "/auth/logout").then(function () { showPin(); }); });
   setInterval(function () { if (S.tab === "orders") render(); }, 30000); // keep ages fresh

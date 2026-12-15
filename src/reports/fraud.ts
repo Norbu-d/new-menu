@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { Prisma } from "@prisma/client";
 import { authOf, requireOwner } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
+import { ALL_REMOVED } from "../staff/lines.js";
 import { money, rangeQuery } from "./period.js";
 
 /**
@@ -9,6 +10,7 @@ import { money, rangeQuery } from "./period.js";
  * The signal is cancelling AFTER the kitchen accepted (from_status preparing/served); a cancel before
  * accept is noise (customer changed their mind) and is always reported apart.
  */
+const AUTO = `${ALL_REMOVED}%`;
 const NEAR_CLOSE_MS = 60 * 60 * 1000;
 
 export async function fraudRoutes(app: FastifyInstance): Promise<void> {
@@ -31,8 +33,30 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
         LEFT JOIN devices d ON d.id = e.device_id AND d.shop_id = e.shop_id
         WHERE e.shop_id = ${shop_id}::uuid AND e.actor_user_id IS NOT NULL
           AND e.created_at >= ${r.start} AND e.created_at < ${r.end}
+          AND (e.reason IS NULL OR e.reason NOT LIKE ${AUTO})
         GROUP BY 1, 2, 3, 4
         ORDER BY cancel_post DESC, accepted DESC`;
+
+      // Items taken off an order: counted with cancels, at the stage they were removed.
+      const removedBy = await tx.$queryRaw<{ user_id: string | null; name: string | null; device_id: string | null; device: string | null; pre: number; post: number }[]>`
+        SELECT r.actor_user_id AS user_id, u.name, r.device_id, d.label AS device,
+          count(*) FILTER (WHERE r.order_status = 'pending')::int AS pre,
+          count(*) FILTER (WHERE r.order_status IN ('preparing', 'served'))::int AS post
+        FROM order_item_removals r
+        LEFT JOIN users u ON u.id = r.actor_user_id AND u.shop_id = r.shop_id
+        LEFT JOIN devices d ON d.id = r.device_id AND d.shop_id = r.shop_id
+        WHERE r.shop_id = ${shop_id}::uuid AND r.created_at >= ${r.start} AND r.created_at < ${r.end}
+        GROUP BY 1, 2, 3, 4`;
+      const staffRows = perStaff.map((s) => ({ ...s, items_removed_pre: 0, items_removed_post: 0 }));
+      for (const x of removedBy) {
+        let row = staffRows.find((s) => s.user_id === x.user_id && s.device_id === x.device_id);
+        if (!row) {
+          row = { user_id: x.user_id ?? "", name: x.name, device_id: x.device_id, device: x.device, accepted: 0, served: 0, cancel_pre: 0, cancel_post: 0, items_removed_pre: 0, items_removed_post: 0 };
+          staffRows.push(row);
+        }
+        row.items_removed_pre = x.pre;
+        row.items_removed_post = x.post;
+      }
 
       const postPrep = await tx.$queryRaw<
         { at: Date; short_code: string; table: string; value: Prisma.Decimal; reason: string | null; from_status: string; staff: string | null; device: string | null }[]
@@ -48,7 +72,28 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
         WHERE e.shop_id = ${shop_id}::uuid AND e.to_status = 'cancelled' AND e.from_status IN ('preparing', 'served')
           AND e.created_at >= ${r.start} AND e.created_at < ${r.end}
         GROUP BY e.id, o.short_code, t.label, u.name, d.label
+        HAVING coalesce(sum(oi.qty), 0) > 0
         ORDER BY e.created_at DESC LIMIT 200`;
+      const removedPost = await tx.$queryRaw<
+        { at: Date; short_code: string; table: string; value: Prisma.Decimal; reason: string; from_status: string; staff: string | null; device: string | null; qty: number; item: string }[]
+      >`
+        SELECT r.created_at AS at, o.short_code, t.label AS table, r.value, r.reason, r.order_status::text AS from_status,
+               u.name AS staff, d.label AS device, r.qty, oi.name_snapshot AS item
+        FROM order_item_removals r
+        JOIN orders o ON o.id = r.order_id AND o.shop_id = r.shop_id
+        JOIN tables t ON t.id = o.table_id AND t.shop_id = o.shop_id
+        JOIN order_items oi ON oi.id = r.order_item_id AND oi.shop_id = r.shop_id
+        LEFT JOIN users u ON u.id = r.actor_user_id AND u.shop_id = r.shop_id
+        LEFT JOIN devices d ON d.id = r.device_id AND d.shop_id = r.shop_id
+        WHERE r.shop_id = ${shop_id}::uuid AND r.order_status IN ('preparing', 'served')
+          AND r.created_at >= ${r.start} AND r.created_at < ${r.end}
+        ORDER BY r.created_at DESC LIMIT 200`;
+      const afterAccept = [
+        ...postPrep.map((c) => ({ ...c, kind: "order" as const, item: null as string | null })),
+        ...removedPost.map(({ qty, item, ...c }) => ({ ...c, kind: "items" as const, item: `${qty} × ${item}` })),
+      ]
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, 200);
 
       const hours = await tx.$queryRaw<{ h: number; pre: number; post: number }[]>`
         SELECT extract(hour FROM e.created_at AT TIME ZONE 'Asia/Thimphu')::int AS h,
@@ -57,9 +102,17 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
         FROM order_events e
         WHERE e.shop_id = ${shop_id}::uuid AND e.to_status = 'cancelled'
           AND e.created_at >= ${r.start} AND e.created_at < ${r.end}
+          AND (e.reason IS NULL OR e.reason NOT LIKE ${AUTO})
+        GROUP BY 1
+        UNION ALL
+        SELECT extract(hour FROM r.created_at AT TIME ZONE 'Asia/Thimphu')::int AS h,
+               count(*) FILTER (WHERE r.order_status = 'pending')::int AS pre,
+               count(*) FILTER (WHERE r.order_status IN ('preparing', 'served'))::int AS post
+        FROM order_item_removals r
+        WHERE r.shop_id = ${shop_id}::uuid AND r.created_at >= ${r.start} AND r.created_at < ${r.end}
         GROUP BY 1`;
       const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, before_accept: 0, after_accept: 0 }));
-      for (const x of hours) Object.assign(byHour[x.h]!, { before_accept: x.pre, after_accept: x.post });
+      for (const x of hours) { const b = byHour[x.h]!; b.before_accept += x.pre; b.after_accept += x.post; }
 
       // "Near shift end": post-accept cancels and voids in the hour before the day's last payment.
       const lastPaid = await tx.$queryRaw<{ last: Date }[]>`
@@ -72,19 +125,19 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
       });
       const nearClose = (t: Date) => lastPaid.some((l) => t <= l.last && l.last.getTime() - t.getTime() <= NEAR_CLOSE_MS);
 
-      const total = perStaff.reduce((a, s) => ({ accepted: a.accepted + s.accepted, post: a.post + s.cancel_post }), { accepted: 0, post: 0 });
+      const total = staffRows.reduce((a, s) => ({ accepted: a.accepted + s.accepted, post: a.post + s.cancel_post + s.items_removed_post }), { accepted: 0, post: 0 });
       return {
         range: { from: r.from, to: r.to },
         after_accept_rate: total.accepted ? +(total.post / total.accepted).toFixed(4) : 0,
-        per_staff: perStaff.map((s) => ({
+        per_staff: staffRows.map((s) => ({
           ...s,
-          after_accept_rate: s.accepted ? +(s.cancel_post / s.accepted).toFixed(4) : 0,
+          after_accept_rate: s.accepted ? +((s.cancel_post + s.items_removed_post) / s.accepted).toFixed(4) : 0,
         })),
-        cancellations_after_accept: postPrep.map((c) => ({ ...c, at: c.at.toISOString(), value: money(c.value) })),
+        cancellations_after_accept: afterAccept.map((c) => ({ ...c, at: c.at.toISOString(), value: money(c.value) })),
         by_hour: byHour,
         near_close: {
           window_minutes: NEAR_CLOSE_MS / 60000,
-          cancellations_after_accept: postPrep.filter((c) => nearClose(c.at)).length,
+          cancellations_after_accept: afterAccept.filter((c) => nearClose(c.at)).length,
           voids: voids.filter((v) => v.closed_at && nearClose(v.closed_at)).length,
           voids_total: voids.length,
         },

@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 export type ShopEvent =
   | { type: "order.created"; order_id: string; short_code: string; table_label: string }
   | { type: "order.status"; order_id: string; from: string; to: string }
+  | { type: "order.items"; order_id: string }
   | { type: "session.updated"; session_id: string }
   | { type: "menu.updated"; item_id: string }
   | { type: "device.revoked"; device_id: string };

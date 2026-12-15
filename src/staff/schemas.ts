@@ -23,3 +23,12 @@ export const AvailabilityParams = z.object({ id: z.string().uuid() });
 export const AvailabilityBody = z.object({ available: z.boolean() });
 
 export const SseQuery = z.object({ ticket: z.string().min(20).max(1000) });
+
+export const RemoveLineParams = z.object({ id: z.string().uuid(), lineId: z.string().uuid() });
+export const RemoveLineBody = z.object({
+  /** Client-generated UUID; becomes the order_item_removals id, so a retried tap is a no-op. */
+  action_id: z.string().uuid(),
+  qty: z.number().int().min(1).max(50),
+  reason: z.string().trim().min(3, "A reason is required to remove items").max(200),
+});
+export type RemoveLineBody = z.infer<typeof RemoveLineBody>;

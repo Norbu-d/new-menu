@@ -255,19 +255,107 @@
           h("span", { cls: "foot", text: "Of accepted orders. Above 5% is worth a conversation." })),
         stat("today", "amber", "Near closing time", String(d.near_close.cancellations_after_accept), "Late cancellations in the last " + d.near_close.window_minutes + " minutes before the final bill. " + d.near_close.voids + " voided tables.")));
       app.appendChild(card(cardHead("Why this matters", "Food made, money taken, order cancelled: that is how skimming hides. Cancelling before accepting is normal and is counted separately.")));
-      app.appendChild(card(cardHead("By staff and tablet"), table(["Staff", "Tablet", "Accepted", "Served", "Cancelled before", "Cancelled after", "After rate"],
-        d.per_staff.map(function (s) { return [s.name || "Unknown", s.device || "Owner browser", s.accepted, s.served, s.cancel_pre, s.cancel_post, (s.after_accept_rate * 100).toFixed(1) + "%"]; }), "No orders in these dates.")));
+      app.appendChild(card(cardHead("By staff and tablet"), table(["Staff", "Tablet", "Accepted", "Served", "Cancelled before", "Cancelled after", "Dishes taken off after", "After rate"],
+        d.per_staff.map(function (s) { return [s.name || "Unknown", s.device || "Owner browser", s.accepted, s.served, s.cancel_pre, s.cancel_post, s.items_removed_post || 0, (s.after_accept_rate * 100).toFixed(1) + "%"]; }), "No orders in these dates.")));
       var max = Math.max.apply(null, d.by_hour.map(function (x) { return x.after_accept + x.before_accept; }).concat([1]));
       app.appendChild(card(cardHead("Cancellations by hour", "Red: after accepting. Grey: before accepting."), table(["Hour", "After accepting", "Before accepting"],
         d.by_hour.filter(function (x) { return x.after_accept || x.before_accept; }).map(function (x) {
           return [String(x.hour).padStart(2, "0") + ":00", h("div", { cls: "bar", style: "width:" + Math.round(x.after_accept / max * 100) + "%", title: String(x.after_accept) }), h("div", { cls: "bar pre", style: "width:" + Math.round(x.before_accept / max * 100) + "%", title: String(x.before_accept) })];
         }), "No cancellations in these dates.")));
-      app.appendChild(card(cardHead("Every cancellation after accepting"), table(["When", "Order", "Table", "Value", "Staff", "Tablet", "Reason"],
-        d.cancellations_after_accept.map(function (c) { return [time(c.at), c.short_code + (c.from_status === "served" ? " (was served)" : ""), c.table, nu(c.value), c.staff || "Unknown", c.device || "Owner browser", c.reason || ""]; }), "None in these dates.")));
+      app.appendChild(card(cardHead("Every cancellation after accepting", "Whole orders, and dishes taken off an order."), table(["When", "Order", "What", "Table", "Value", "Staff", "Tablet", "Reason"],
+        d.cancellations_after_accept.map(function (c) { return [time(c.at), c.short_code + (c.from_status === "served" ? " (was served)" : ""), c.kind === "items" ? c.item : "Whole order", c.table, nu(c.value), c.staff || "Unknown", c.device || "Owner browser", c.reason || ""]; }), "None in these dates.")));
     });
   };
 
   var STATUS_TEXT = { pending: "New", preparing: "Preparing", served: "Served", cancelled: "Cancelled" };
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    var a = new Uint8Array(16); crypto.getRandomValues(a); a[6] = a[6] & 15 | 64; a[8] = a[8] & 63 | 128;
+    var x = Array.prototype.map.call(a, function (b) { return (b + 256).toString(16).slice(1); }).join("");
+    return x.slice(0, 8) + "-" + x.slice(8, 12) + "-" + x.slice(12, 16) + "-" + x.slice(16, 20) + "-" + x.slice(20);
+  }
+  function itemText(i) { return i.qty ? i.qty + "× " + i.name + (i.removed_qty ? " (" + i.removed_qty + " taken off)" : "") : i.removed_qty + "× " + i.name + " (taken off)"; }
+  // One order, and what the owner may still change: take off a dish or cancel the order while the
+  // bill is open (also after it was served), or refund a paid bill with a credit note.
+  var BILL_TEXT = { open: "The bill is still open.", paid: "The bill is paid.", void: "The table was voided." };
+  function manage(o, reload) {
+    var d = h("dialog", { cls: "dlg mng" }), area = h("div", { cls: "mng-acts" });
+    function shut() { d.close(); d.remove(); }
+    var open = o.session.status === "open", live = o.status !== "cancelled";
+    d.appendChild(h("h3", { text: "Order " + o.short_code + ", table " + o.table }));
+    d.appendChild(h("p", { cls: "muted", text: time(o.created_at) + ". " + (STATUS_TEXT[o.status] || o.status) + ". " + (BILL_TEXT[o.session.status] || "") }));
+    var ul = h("ul", { cls: "mng-items" });
+    o.items.forEach(function (i) {
+      ul.appendChild(h("li", null, h("span", { cls: i.qty ? "" : "gone", text: itemText(i) }),
+        open && live && i.qty > 0 ? h("button", { type: "button", cls: "btn alt sm", text: "Take off", on: { click: function () { removeStep(i); } } }) : null));
+    });
+    d.appendChild(ul);
+    if (o.removals.length) {
+      d.appendChild(h("p", { cls: "muted", text: "Taken off: " + o.removals.map(function (r) {
+        return r.qty + "× " + r.item + ", " + (r.stage === "pending" ? "before accepting" : r.stage === "served" ? "after serving" : "while cooking") + ": " + r.reason;
+      }).join(". ") }));
+    }
+    d.appendChild(area);
+    // Ask why, then do it. Every change here is logged with the reason.
+    function confirmStep(title, note, yes, extra, run, done) {
+      clear(area); d.classList.add("stepping");
+      area.appendChild(h("p", { cls: "mng-q", text: title }));
+      if (note) area.appendChild(h("p", { cls: "muted", text: note }));
+      if (extra) area.appendChild(extra);
+      var inp = h("input", { type: "text", maxlength: "200", placeholder: "For example: cold when served" }), err = h("p", { cls: "err" });
+      area.appendChild(h("label", { cls: "field" }, "Reason", inp));
+      area.appendChild(err);
+      var go = h("button", { type: "button", cls: "btn", text: yes, on: { click: function () {
+        var r = inp.value.trim();
+        if (r.length < 3) { err.textContent = "Write a few words about why."; inp.focus(); return; }
+        go.disabled = true;
+        run(r).then(function (res) {
+          if (!res.ok) { go.disabled = false; err.textContent = errMsg(res, "That did not work. Nothing was changed."); return; }
+          shut(); toast(done); reload();
+        }).catch(function (e) { go.disabled = false; if (e.message !== "auth") err.textContent = "No connection. Nothing was changed."; });
+      } } });
+      area.appendChild(h("div", { cls: "dlg-acts" }, h("button", { type: "button", cls: "btn alt", text: "Back", on: { click: base } }), go));
+      inp.focus();
+    }
+    function removeStep(i) {
+      var qty = h("select", { "aria-label": "How many" });
+      for (var n = 1; n <= i.qty; n++) qty.appendChild(h("option", { value: String(n), text: n === i.qty && n > 1 ? "All " + n : String(n) }));
+      confirmStep("Take " + i.name + " off order " + o.short_code + "?", "The bill drops by the dishes you take off. This shows on the Cancellations page.", "Yes, take it off",
+        i.qty > 1 ? h("label", { cls: "field" }, "How many", qty) : null,
+        function (r) { return api("POST", "/staff/orders/" + o.id + "/lines/" + i.id + "/remove", { action_id: uuid(), qty: Number(qty.value || 1), reason: r }); },
+        "Taken off the bill.");
+    }
+    function base() {
+      clear(area); d.classList.remove("stepping");
+      var row = h("div", { cls: "dlg-acts" });
+      if (open && live) {
+        row.appendChild(h("button", { type: "button", cls: "btn danger", text: "Cancel this order", on: { click: function () {
+          confirmStep("Cancel order " + o.short_code + "?", o.status === "served" ? "The food was already served. Cancelling takes the whole order off the bill and shows on the Cancellations page." : "The kitchen stops this order and it comes off the bill.",
+            "Cancel order", null,
+            function (r) { return api("POST", "/staff/orders/" + o.id + "/transition", { action_id: uuid(), from: o.status, to: "cancelled", reason: r }); },
+            "Order cancelled.");
+        } } }));
+      }
+      if (o.session.status === "paid" && !o.session.credited) {
+        row.appendChild(h("button", { type: "button", cls: "btn danger", text: "Refund the bill", on: { click: function () {
+          confirmStep("Refund the whole bill for table " + o.table + "?", "This issues a credit note for the full bill, every order on it, and takes it out of your sales and GST. Give the money back the way it was paid.",
+            "Issue credit note", null,
+            function (r) { return api("POST", "/owner/sessions/" + o.session.id + "/credit-note", { reason: r }); },
+            "Credit note issued. Open it from this order to print it.");
+        } } }));
+      }
+      if (o.session.credited) {
+        row.appendChild(h("button", { type: "button", cls: "btn alt", text: "Open credit note", on: { click: function () { openBlob("/owner/sessions/" + o.session.id + "/credit-note.pdf"); } } }));
+      }
+      row.appendChild(h("button", { type: "button", cls: "btn alt", text: "Close", on: { click: shut } }));
+      area.appendChild(row);
+      if (o.session.status === "paid" && live && !o.session.credited) area.appendChild(h("p", { cls: "muted", text: "A paid bill cannot change. To give money back, refund the bill." }));
+    }
+    base();
+    d.addEventListener("cancel", function () { d.remove(); });
+    document.body.appendChild(d); d.showModal();
+  }
+
   views.orders = function () {
     clear(app);
     var status = h("select", { "aria-label": "Show orders" }, h("option", { value: "", text: "All orders" }), h("option", { value: "pending", text: "New" }), h("option", { value: "preparing", text: "Preparing" }), h("option", { value: "served", text: "Served" }), h("option", { value: "cancelled", text: "Cancelled" }));
@@ -278,15 +366,16 @@
         r.body.orders.forEach(function (o) {
           var cancel = o.events.filter(function (e) { return e.to_status === "cancelled"; })[0];
           body.appendChild(h("tr", null, h("td", { text: time(o.created_at) }), h("td", null, h("b", { text: o.short_code })), h("td", { text: o.table }),
-            h("td", null, h("span", { cls: "pill " + o.status, text: STATUS_TEXT[o.status] || o.status })), h("td", { cls: "wide", text: o.items.map(function (i) { return i.qty + "× " + i.name; }).join(", ") + (cancel && cancel.reason ? ". Reason: " + cancel.reason : "") }),
-            h("td", { cls: "n", text: nu(o.value) })));
+            h("td", null, h("span", { cls: "pill " + o.status, text: STATUS_TEXT[o.status] || o.status })), h("td", { cls: "wide", text: o.items.map(itemText).join(", ") + (cancel && cancel.reason ? ". Reason: " + cancel.reason : "") }),
+            h("td", { cls: "n", text: nu(o.value) }),
+            h("td", null, h("button", { type: "button", cls: "btn alt sm", text: "Open", "aria-label": "Open order " + o.short_code, on: { click: function () { manage(o, function () { load(true); }); } } }))));
         });
         cursor = r.body.next_cursor; more.hidden = !cursor; empty.hidden = body.childNodes.length > 0;
       });
     }
     status.addEventListener("change", function () { load(true); });
     more.addEventListener("click", function () { load(false); });
-    var t = h("div", { cls: "tw stack" }, h("table", null, h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Order" }), h("th", { text: "Table" }), h("th", { text: "Status" }), h("th", { text: "Items" }), h("th", { cls: "n", text: "Value" }))), body));
+    var t = h("div", { cls: "tw stack" }, h("table", null, h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Order" }), h("th", { text: "Table" }), h("th", { text: "Status" }), h("th", { text: "Items" }), h("th", { cls: "n", text: "Value" }), h("th", null, h("span", { cls: "sr", text: "Change" })))), body));
     app.appendChild(card(cardHead("All orders", null, status), t, empty, h("div", { style: "margin-top:14px" }, more)));
     return load(true);
   };

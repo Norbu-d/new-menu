@@ -55,6 +55,7 @@ export async function addItem(
 export async function dropShop(shopId: string): Promise<void> {
   const w = { where: { shop_id: shopId } };
   await ownerDb.orderEvent.deleteMany(w);
+  await ownerDb.orderItemRemoval.deleteMany(w);
   await ownerDb.orderItem.deleteMany(w);
   await ownerDb.order.deleteMany(w);
   await ownerDb.dayReconciliation.deleteMany(w);

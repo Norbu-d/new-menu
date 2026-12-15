@@ -249,3 +249,16 @@ td.n,th.n{text-align:right}
   .menu-t .price-in,.menu-t .dz-in{width:100%}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* one order: what is on it and what the owner may still change */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.btn.sm{min-height:36px;padding:6px 14px;font-size:.86rem}
+.mng{max-width:480px}
+.mng-items{list-style:none;padding:0;margin:14px 0 4px}
+.mng-items li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-weight:600}
+.mng-items li:first-child{border-top:0}
+.mng-items .gone{text-decoration:line-through;color:var(--muted)}
+.mng-acts{margin-top:8px}.mng-acts .dlg-acts{flex-wrap:wrap}
+.mng-q{font-weight:700;margin:16px 0 0}
+.mng-acts .field{margin-top:12px}.mng-acts .field input,.mng-acts .field select{width:100%}
+.mng.stepping .mng-items button{visibility:hidden}

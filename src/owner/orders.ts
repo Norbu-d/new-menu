@@ -35,7 +35,9 @@ export async function ownerOrderRoutes(app: FastifyInstance): Promise<void> {
         take: q.limit + 1,
         include: {
           table: { select: { label: true } },
-          items: { select: { name_snapshot: true, qty: true, line_total: true, note: true } },
+          items: { select: { id: true, name_snapshot: true, qty: true, removed_qty: true, line_total: true, note: true } },
+          session: { select: { id: true, status: true, credit_note: { select: { id: true } } } },
+          removals: { orderBy: { created_at: "asc" }, select: { qty: true, reason: true, created_at: true, order_status: true, line: { select: { name_snapshot: true } } } },
           events: { orderBy: { created_at: "asc" }, select: { from_status: true, to_status: true, reason: true, created_at: true } },
         },
       }),
@@ -50,7 +52,10 @@ export async function ownerOrderRoutes(app: FastifyInstance): Promise<void> {
         status: o.status,
         created_at: o.created_at.toISOString(),
         value: money(o.items.reduce((a, i) => a.add(i.line_total), new Prisma.Decimal(0))),
-        items: o.items.map((i) => ({ name: i.name_snapshot, qty: i.qty, note: i.note })),
+        items: o.items.map((i) => ({ id: i.id, name: i.name_snapshot, qty: i.qty, removed_qty: i.removed_qty, note: i.note })),
+        // What the owner may still do: change an open bill, or credit (refund) a paid one.
+        session: { id: o.session.id, status: o.session.status, credited: !!o.session.credit_note },
+        removals: o.removals.map((r) => ({ item: r.line.name_snapshot, qty: r.qty, reason: r.reason, stage: r.order_status, created_at: r.created_at.toISOString() })),
         events: o.events.map((e) => ({ ...e, created_at: e.created_at.toISOString() })),
       })),
       next_cursor: rows.length > q.limit && last ? encode(last.created_at, last.id) : null,

@@ -87,7 +87,7 @@ describe("tier gate", () => {
       "GET /owner/sessions/:id/credit-note", "GET /owner/sessions/:id/credit-note.escpos", "GET /owner/sessions/:id/credit-note.pdf",
       "GET /staff/sessions/:id/bill", "GET /staff/sessions/:id/bill.escpos", "GET /staff/sessions/:id/bill.pdf", "GET /staff/snapshot",
       "POST /owner/sessions/:id/credit-note", "POST /staff/cash-declaration", "POST /staff/events/ticket",
-      "POST /staff/menu/:id/availability", "POST /staff/orders/:id/transition", "POST /staff/sessions/:id/close",
+      "POST /staff/menu/:id/availability", "POST /staff/orders/:id/lines/:lineId/remove", "POST /staff/orders/:id/transition", "POST /staff/sessions/:id/close",
       "POST /staff/sessions/:id/void", "PUT /owner/reconcile/:date",
     ].sort());
     for (const r of gated) {

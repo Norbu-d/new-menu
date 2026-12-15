@@ -7,10 +7,12 @@ import { orderRoutes } from "./orders/create.js";
 import { statusRoutes } from "./orders/status.js";
 import { sseRoutes } from "./events/sse.js";
 import { boardRoutes } from "./staff/board.js";
+import { lineRoutes } from "./staff/lines.js";
 import { staffMenuRoutes } from "./staff/menu.js";
 import { staffUiRoutes } from "./staff/ui.js";
 import { billingRoutes } from "./billing/session.js";
 import { ownerRoutes } from "./owner/index.js";
+import { siteRoutes } from "./site/index.js";
 import { registerTierGate } from "./tiers/gate.js";
 import { randomUUID } from "node:crypto";
 import { config, isProd } from "./config.js";
@@ -57,11 +59,13 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(orderRoutes);
   await app.register(statusRoutes);
   await app.register(boardRoutes);
+  await app.register(lineRoutes);
   await app.register(staffMenuRoutes);
   await app.register(sseRoutes, opts.sse ?? {});
   await app.register(staffUiRoutes);
   await app.register(billingRoutes);
   await app.register(ownerRoutes);
+  await app.register(siteRoutes);
 
   app.get("/health", async (_req, reply) => {
     try {
