@@ -152,3 +152,22 @@ offers "Changed your mind?" while the order is still New and the bill is open. I
 accept (nothing was cooked) and saves a trip to the counter. Once accepted, the guest is told to ask
 the staff, so after-accept cancels stay with a named staff member and on the Cancellations page. The
 request must come from the same site; holding the order link is enough, as for viewing it.
+
+**D-26 — Owners upload their own logo, cover photo and dish photos; they are stored in Postgres.**
+Guests choose by photo, and stock photos only cover dishes whose names match. Uploads go to the
+`images` table (bytea), not to disk or a bucket, so they are in the normal database backup, follow
+the shop's row-level security and need no second storage service. Owners send photos straight from
+their phones, so every upload is decoded and re-encoded with sharp, never stored as sent:
+
+- Output is WebP with all metadata removed (no GPS location from the camera), turned upright.
+- Dish photos are cropped to 4:3, at most 720×540; covers to 2:1, at most 1280×640. A photo smaller
+  than that is cropped at its own size, never enlarged. Logos keep their shape and transparency,
+  inside 320×320.
+- The browser shrinks the photo first (dish 1600 px, cover 2000 px, logo 800 px), so uploads over
+  slow mobile data stay small. The server still takes up to 12 MB and 60 megapixels.
+- A shop has at most one logo and one cover (a partial unique index). A replaced photo is deleted.
+- Each photo has a new id, so its URL `/m/<shop>/img/<id>` is cached for a year as immutable.
+- Dish photos below the first screen load lazily. With a cover and a logo the guest menu still showed
+  its first dish in 0.8 s on slow 3G (93 KB, 4 requests).
+
+Dishes also get an optional description of up to 200 characters.

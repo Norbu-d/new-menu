@@ -4,6 +4,7 @@ import { formatNu } from "../lib/money.js";
 import type { SessionView } from "../orders/sessionView.js";
 import { CART_SCRIPT } from "./cartScript.js";
 import { dishPhoto } from "./photos.js";
+import { imageUrl } from "../media/images.js";
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Received",
@@ -88,6 +89,14 @@ export const MENU_CSS = `
 .hero-ph{position:absolute;right:-34px;top:50%;width:176px;height:176px;margin-top:-88px;border-radius:50%;object-fit:cover;border:5px solid rgba(255,255,255,.1);box-shadow:0 22px 44px rgba(0,0,0,.5);animation:spin-in .8s var(--ease) both}
 @keyframes spin-in{from{opacity:0;transform:rotate(-25deg) scale(.85)}}
 .hero.has-ph .hs{max-width:20ch}
+.hero.has-cover{min-height:210px;display:flex;flex-direction:column;justify-content:flex-end}
+.hero.has-cover::before{display:none}
+.hero-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero.has-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(20,20,23,.88),rgba(20,20,23,.25) 70%)}
+.hero.has-cover > :not(.hero-cover){position:relative;z-index:1}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:40px;height:40px;border-radius:12px;object-fit:contain;background:#fff;box-shadow:0 0 0 1px var(--line);flex:none}
+.ds{margin:3px 4px 0;font-size:.78rem;line-height:1.35;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hero .art{position:absolute;right:-6px;bottom:-14px;width:150px;height:150px;color:rgba(255,255,255,.9);transform:rotate(-12deg);stroke-width:1.2}
 .hl{position:relative;font:italic 900 2.05rem/.98 var(--display);letter-spacing:-.025em;text-transform:uppercase;margin:0;max-width:11ch}
 .hl em{display:block;font-style:inherit;color:var(--red)}
@@ -194,8 +203,14 @@ export function renderMenu(a: {
   best?: string[];
   /** Item ids added recently to an established menu; they get a "New" badge. */
   fresh?: string[];
+  /** The owner's logo and cover photo, if uploaded. */
+  branding?: { logo: string | null; cover: string | null };
 }): { title: string; css: string; body: string } {
   const { shop, table } = a;
+  // The owner's own photo first, then a bundled stock photo matched by name, else none (a tile).
+  const photoOf = (it: MenuItem) => imageUrl(shop.slug, it.photo_id) ?? dishPhoto(it.name);
+  const logo = a.branding?.logo ?? null;
+  const cover = a.branding?.cover ?? null;
   const canOrder = shop.tier !== "menu_only";
   const best = new Set(a.best ?? []);
   const fresh = new Set(a.fresh ?? []);
@@ -216,13 +231,14 @@ export function renderMenu(a: {
           const dz = it.name_dzongkha ? `<span class="dz" lang="dz">${esc(it.name_dzongkha)}</span>` : "";
           const badge = best.has(it.id) ? `<span class="bdg best">Best seller</span>` : fresh.has(it.id) ? `<span class="bdg">New</span>` : "";
           const sub = `<span class="sub"><span class="veg${it.is_veg ? "" : " nv"}" aria-hidden="true"></span>${it.is_veg ? "Veg" : "Non-veg"}</span>`;
-          const photo = dishPhoto(it.name);
+          const photo = photoOf(it);
           const tile = photo
             ? `<div class="tile ph"><img src="${photo}" alt="" width="480" height="360" loading="lazy" decoding="async"></div>`
             : `<div class="tile ${tint}" aria-hidden="true"><b>${esc(tileWord(it.name))}</b></div>`;
-          const info = `${tile}${badge}<div class="nm">${esc(it.name)}${dz}</div>${sub}`;
+          const desc = it.description ? `<p class="ds">${esc(it.description)}</p>` : "";
+          const info = `${tile}${badge}<div class="nm">${esc(it.name)}${dz}</div>${desc}${sub}`;
           const price = `<span class="pr">${esc(formatNu(it.price))}</span>`;
-          const search = esc(`${it.name} ${it.name_dzongkha ?? ""} ${cat}`.toLowerCase());
+          const search = esc(`${it.name} ${it.name_dzongkha ?? ""} ${cat} ${it.description ?? ""}`.toLowerCase());
           const v = it.is_veg ? "1" : "0";
           if (!it.available) return `<article class="it so" data-s="${search}" data-v="${v}">${info}<div class="ft">${price}<span class="tag">Sold out</span></div></article>`;
           if (!canOrder) return `<article class="it" data-s="${search}" data-v="${v}">${info}<div class="ft">${price}</div></article>`;
@@ -265,15 +281,22 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
       ? "Pick your dishes and send them to the counter. Pay at the counter."
       : "Pick your dishes and send them straight to the kitchen. Pay at the end.";
   // The banner photo: a best seller with a photo if there is one, else the first dish that has one.
-  const heroPhoto = [...a.items.filter((i) => best.has(i.id)), ...a.items].map((i) => dishPhoto(i.name)).find(Boolean);
-  const hero = `<section class="hero${heroPhoto ? " has-ph" : ""}">${heroPhoto ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="480" height="360">` : HERO_ART}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p>${entries.length ? `<a class="cta" href="#c0">See the menu ${ICON_DOWN}</a>` : ""}</section>`;
-  const body = `<header class="top"><div class="in"><span class="wm">${wordmark(shop.name)}</span>${cartBtn}</div></header>
+  // With a cover photo, it fills the banner instead.
+  const heroPhoto = cover ? null : [...a.items.filter((i) => best.has(i.id)), ...a.items].map(photoOf).find(Boolean);
+  const heroArt = cover
+    ? `<img class="hero-cover" src="${cover}" alt="" width="1280" height="640" fetchpriority="high">`
+    : heroPhoto
+      ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="480" height="360">`
+      : HERO_ART;
+  const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p>${entries.length ? `<a class="cta" href="#c0">See the menu ${ICON_DOWN}</a>` : ""}</section>`;
+  const brand = logo ? `<span class="brand"><img class="logo" src="${logo}" alt="" width="40" height="40"><span class="wm">${wordmark(shop.name)}</span></span>` : `<span class="wm">${wordmark(shop.name)}</span>`;
+  const body = `<header class="top"><div class="in">${brand}${cartBtn}</div></header>
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
 ${sentBanner}${renderBill(a.bill, shop)}
 ${catNav}
 ${sections || `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
-${a.items.some((i) => dishPhoto(i.name)) ? `<p class="credit"><a href="/credits">Photo credits</a></p>` : ""}
+${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a href="/credits">Photo credits</a></p>` : ""}
 </main>
 ${ordering}`;
 

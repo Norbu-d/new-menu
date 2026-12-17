@@ -262,3 +262,22 @@ td.n,th.n{text-align:right}
 .mng-q{font-weight:700;margin:16px 0 0}
 .mng-acts .field{margin-top:12px}.mng-acts .field input,.mng-acts .field select{width:100%}
 .mng.stepping .mng-items button{visibility:hidden}
+
+/* photos: dish thumbnails in Menu, logo and cover in Settings */
+.row .full{flex-basis:100%}
+.dish .ds-in{margin-top:6px;width:100%;min-height:34px;padding:6px 10px;font-size:.84rem}
+.ph-cell{display:inline-flex;align-items:center;gap:4px}
+.ph-btn{width:64px;height:48px;padding:0;border-radius:10px;border:1.5px dashed #D4D4DA;background:var(--soft);color:var(--ink2);font-size:.74rem;font-weight:700;overflow:hidden;display:grid;place-items:center;transition:border-color .2s,transform .15s}
+.ph-btn:hover{border-color:var(--red)}.ph-btn:active{transform:scale(.96)}
+.ph-btn.has{border:0}.ph-btn img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-btn.busy{opacity:.5;cursor:progress}
+.ph-x{width:26px;height:26px;border:0;border-radius:50%;background:var(--soft);color:var(--muted);font-size:1rem;line-height:1}
+.ph-x:hover{background:var(--badbg);color:var(--bad)}
+.brand-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px}
+.brand-box p{margin:4px 0 10px}
+.brand-pv{display:grid;place-items:center;border-radius:16px;background:var(--soft);overflow:hidden;color:var(--muted);font-size:.85rem;font-weight:600}
+.brand-pv.empty{border:1.5px dashed #D4D4DA}
+.brand-pv.logo{width:120px;height:120px}.brand-pv.logo img{width:100%;height:100%;object-fit:contain;background:#fff}
+.brand-pv.cover{width:100%;aspect-ratio:2/1;max-height:220px}.brand-pv.cover img{width:100%;height:100%;object-fit:cover}
+.brand-acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+@media(max-width:720px){.brand-row{grid-template-columns:1fr}}

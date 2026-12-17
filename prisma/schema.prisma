@@ -113,6 +113,7 @@ model Shop {
   order_items     OrderItem[]
   order_events    OrderEvent[]
   item_removals   OrderItemRemoval[]
+  images          Image[]
   invoice_counter InvoiceCounter?
   credit_notes    CreditNote[]
   reconciliations DayReconciliation[]
@@ -232,6 +233,11 @@ model MenuItem {
   category      String
   sort_order    Int       @default(0)
   is_veg        Boolean   @default(false)
+  /// One or two lines for the customer menu ("A full set: rice, dal, chicken curry...").
+  description   String?
+  /// The owner's own photo of this dish (images.kind = dish). Without one, a bundled stock photo
+  /// matched by name is used, else a coloured tile.
+  photo_id      String?   @db.Uuid
   tax_code      String?
   is_exempt     Boolean   @default(false)
   available     Boolean   @default(true)
@@ -240,6 +246,7 @@ model MenuItem {
   updated_at    DateTime  @updatedAt @db.Timestamptz(6)
 
   shop        Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  photo       Image?      @relation(fields: [shop_id, photo_id], references: [shop_id, id], onDelete: Restrict)
   order_items OrderItem[]
 
   @@unique([shop_id, id])
@@ -511,4 +518,32 @@ model Payment {
   @@unique([shop_id, id])
   @@index([shop_id, received_at])
   @@map("payments")
+}
+
+/// What an uploaded image is for. A shop has at most one logo and one cover (partial unique index).
+enum ImageKind {
+  logo
+  cover
+  dish
+}
+
+/// A photo the owner uploaded. It is always re-encoded on the server (resized, WebP, every bit of
+/// metadata such as GPS location dropped), so what is stored and served is our own output, never
+/// the uploaded file. Served from our origin at /m/<slug>/img/<id>; a new upload is a new id, so
+/// browsers may cache each one forever. Replaced or removed images are deleted.
+model Image {
+  id         String    @id @default(uuid()) @db.Uuid
+  shop_id    String    @db.Uuid
+  kind       ImageKind
+  bytes      Bytes
+  width      Int
+  height     Int
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  shop       Shop       @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  menu_items MenuItem[]
+
+  @@unique([shop_id, id])
+  @@index([shop_id, kind])
+  @@map("images")
 }

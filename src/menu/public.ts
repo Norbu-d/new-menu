@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db/client.js";
 import { withTenant } from "../db/tenant.js";
+import { brandingOf } from "../media/images.js";
 import { errorPage, newNonce, sendPage } from "../lib/html.js";
 import { limitView } from "../lib/ratelimit.js";
 import { loadSessionView } from "../orders/sessionView.js";
@@ -69,7 +70,7 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       // shop every dish is recent, and calling all of them "New" would say nothing.
       const oldest = items.reduce((m, i) => Math.min(m, i.created_at.getTime()), Date.now());
       const fresh = Date.now() - oldest > 30 * DAY ? items.filter((i) => Date.now() - i.created_at.getTime() < 14 * DAY).map((i) => i.id) : [];
-      return { table, items, bill, best, fresh };
+      return { table, items, bill, best, fresh, branding: await brandingOf(tx, shop.slug) };
     });
     if (!data) return errorPage(reply, 404, "Table not found", "This QR code is no longer in use. Please ask the staff.");
 

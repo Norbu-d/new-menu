@@ -28,6 +28,7 @@ export const OrdersQuery = z.object({
 export const MenuItemCreate = z.object({
   name: z.string().trim().min(1).max(80),
   name_dzongkha: z.string().trim().max(80).nullable().optional(),
+  description: z.string().trim().max(200).transform((v) => v || null).nullable().optional(),
   price: Price,
   category: z.string().trim().min(1).max(40),
   sort_order: z.number().int().min(0).max(100000).optional(),

@@ -380,30 +380,83 @@
     return load(true);
   };
 
+  // ---------- photos ----------
+  // Shrink on the phone first: a 6 MB camera photo becomes a few hundred KB, so the upload is quick
+  // on mobile data. The server re-encodes it anyway. If the browser cannot read the file (some HEIC
+  // photos), it is sent as it is and the server says if it cannot use it.
+  function shrink(file, max) {
+    if (!window.createImageBitmap || !/^image\//.test(file.type || "")) return Promise.resolve(file);
+    return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (bm) {
+      var k = Math.min(1, max / Math.max(bm.width, bm.height));
+      var c = document.createElement("canvas"); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); if (bm.close) bm.close();
+      var type = file.type === "image/png" ? "image/png" : "image/jpeg"; // keep a logo's transparent background
+      return new Promise(function (res) { c.toBlob(function (b) { res(b || file); }, type, 0.88); });
+    }).catch(function () { return file; });
+  }
+  function sendPhoto(url, file, max) {
+    if (file.size > 12 * 1024 * 1024 && !window.createImageBitmap) return Promise.resolve({ ok: false, body: { error: { message: "That photo is too large. Choose one under 12 MB." } } });
+    return shrink(file, max).then(function (blob) {
+      function go() { return fetch(url, { method: "PUT", headers: { "content-type": blob.type || "image/jpeg", authorization: "Bearer " + S.token }, body: blob, credentials: "same-origin" }); }
+      return go().then(function (r) {
+        if (r.status !== 401) return r;
+        return refresh().then(function (ok) { if (!ok) { login("Your session ended. Please sign in again."); throw new Error("auth"); } return go(); });
+      }).then(function (r) { return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} return { ok: r.ok, status: r.status, body: j }; }); });
+    });
+  }
+  function pickPhoto(onFile) {
+    var i = h("input", { type: "file", accept: "image/*", hidden: "" });
+    i.addEventListener("change", function () { if (i.files && i.files[0]) onFile(i.files[0]); i.remove(); });
+    document.body.appendChild(i); i.click();
+  }
+  function photoUrl(id) { return id && S.shop ? "/m/" + S.shop.slug + "/img/" + id : null; }
+  // Upload with a visible "Uploading..." state on the button that started it.
+  function uploadTo(btn, url, max, done) {
+    pickPhoto(function (file) {
+      var was = btn.textContent; btn.disabled = true; btn.classList.add("busy"); if (btn.dataset.label !== "img") btn.textContent = "Uploading…";
+      sendPhoto(url, file, max).then(function (x) {
+        btn.disabled = false; btn.classList.remove("busy"); if (btn.dataset.label !== "img") btn.textContent = was;
+        if (!x.ok) return toast(errMsg(x, "The photo was not saved. Try again."));
+        done(x);
+      }).catch(function (e) { btn.disabled = false; btn.classList.remove("busy"); if (btn.dataset.label !== "img") btn.textContent = was; if (e.message !== "auth") toast("No connection. The photo was not saved."); });
+    });
+  }
+
   views.menu = function () {
     return api("GET", "/owner/menu").then(function (r) {
       clear(app);
       var name = h("input", { placeholder: "e.g. Ema Datshi" }), price = h("input", { type: "number", step: "0.01", inputmode: "decimal", placeholder: "180" }), cat = h("input", { placeholder: "e.g. Mains", list: "cats" });
       var cats = h("datalist", { id: "cats" }); Array.from(new Set(r.body.items.map(function (i) { return i.category; }))).forEach(function (c) { cats.appendChild(h("option", { value: c })); });
       var veg = h("input", { type: "checkbox" }), exempt = h("input", { type: "checkbox" });
+      var desc = h("input", { placeholder: "e.g. Cheese and green chilli, served with red rice", maxlength: "200" });
       app.appendChild(card(cardHead("Add a dish", "It appears on every table's menu as soon as you add it."), cats,
         h("div", { cls: "row" }, h("label", { cls: "grow" }, "Name", name), h("label", null, "Price (Nu)", price), h("label", { cls: "grow" }, "Category", cat), h("label", null, "Vegetarian", veg), h("label", null, "GST exempt", exempt),
+          h("label", { cls: "full" }, "Short description (optional)", desc),
           h("button", { type: "button", cls: "btn", text: "Add dish", on: { click: function () {
-            api("POST", "/owner/menu", { name: name.value, price: price.value, category: cat.value, is_veg: veg.checked, is_exempt: exempt.checked }).then(function (x) { if (x.ok) { toast("Dish added."); views.menu(); } else toast(errMsg(x, "The dish was not added.")); });
+            api("POST", "/owner/menu", { name: name.value, price: price.value, category: cat.value, is_veg: veg.checked, is_exempt: exempt.checked, description: desc.value }).then(function (x) { if (x.ok) { toast("Dish added."); views.menu(); } else toast(errMsg(x, "The dish was not added.")); });
           } } }))));
       var rows = r.body.items.map(function (it) {
         var p = h("input", { type: "number", step: "0.01", inputmode: "decimal", value: it.price, cls: "price-in", "aria-label": "Price of " + it.name });
         var av = h("input", { type: "checkbox", checked: it.available, "aria-label": it.name + " available" });
         var dz = h("input", { value: it.name_dzongkha || "", placeholder: "Dzongkha name", lang: "dz", cls: "dz-in", "aria-label": "Dzongkha name of " + it.name });
         function save(patch, msg) { api("PATCH", "/owner/menu/" + it.id, patch).then(function (x) { toast(x.ok ? msg : errMsg(x, "The change was not saved.")); }); }
+        var ds = h("input", { value: it.description || "", placeholder: "Add a short description", maxlength: "200", cls: "ds-in", "aria-label": "Description of " + it.name });
+        ds.addEventListener("change", function () { save({ description: ds.value }, "Description saved."); });
+        var own = photoUrl(it.photo_id);
+        var pb = h("button", { type: "button", cls: "ph-btn" + (own ? " has" : ""), "data-label": "img", title: own ? "Change the photo" : "Add a photo", "aria-label": (own ? "Change the photo of " : "Add a photo of ") + it.name },
+          own ? h("img", { src: own, alt: "", width: "64", height: "48", loading: "lazy" }) : h("span", { text: "+ Photo" }));
+        pb.addEventListener("click", function () { uploadTo(pb, "/owner/menu/" + it.id + "/photo", 1600, function () { toast("Photo saved. Guests see it now."); views.menu(); }); });
+        var phCell = h("span", { cls: "ph-cell" }, pb, own ? h("button", { type: "button", cls: "ph-x", "aria-label": "Remove the photo of " + it.name, title: "Remove photo", text: "×", on: { click: function () {
+          ask("Remove the photo of " + it.name + "?", "The menu shows the standard picture or a coloured tile instead.", "Remove photo", function () { api("DELETE", "/owner/menu/" + it.id + "/photo").then(function (x) { toast(x.ok ? "Photo removed." : errMsg(x, "The photo was not removed.")); views.menu(); }); });
+        } } }) : null);
         p.addEventListener("change", function () { save({ price: p.value }, "Price saved. New orders use it."); });
         av.addEventListener("change", function () { save({ available: av.checked }, av.checked ? it.name + " is back on." : it.name + " is marked sold out."); });
         dz.addEventListener("change", function () { save({ name_dzongkha: dz.value || null }, "Dzongkha name saved."); });
-        return [h("span", { cls: "dish" }, h("b", { text: it.name }), h("small", { text: it.category + (it.is_veg ? ", veg" : "") })), p, dz, av, h("button", { type: "button", cls: "btn danger", text: "Remove", on: { click: function () {
+        return [h("span", { cls: "dish" }, h("b", { text: it.name }), h("small", { text: it.category + (it.is_veg ? ", veg" : "") }), ds), phCell, p, dz, av, h("button", { type: "button", cls: "btn danger", text: "Remove", on: { click: function () {
           ask("Remove " + it.name + "?", "It disappears from the menu now. Past orders and bills keep it.", "Remove dish", function () { api("DELETE", "/owner/menu/" + it.id).then(function () { toast(it.name + " removed."); views.menu(); }); });
         } } })];
       });
-      app.appendChild(card(cardHead("Your menu", "Price changes apply to new orders only. Past bills never change."), table(["Dish", "Price (Nu)", "Dzongkha", "Available", ""], rows, "No dishes yet. Add the first one above.", "stack menu-t")));
+      app.appendChild(card(cardHead("Your menu", "Price changes apply to new orders only. Past bills never change. Tap + Photo to add your own picture of a dish."), table(["Dish", "Photo", "Price (Nu)", "Dzongkha", "Available", ""], rows, "No dishes yet. Add the first one above.", "stack menu-t")));
     });
   };
 
@@ -454,6 +507,22 @@
       };
       var err = h("p", { cls: "err", role: "alert" });
       app.appendChild(card(cardHead("Shop details"), h("div", { cls: "row" }, h("label", { cls: "grow" }, "Shop name", f.name), h("label", { cls: "grow" }, "TIN", f.tin), h("label", null, "Invoice prefix", f.invoice_prefix))));
+      // Logo and cover photo: what guests see at the top of the menu.
+      var b = r.body.branding || {};
+      function brandBox(kind, label, hint, max) {
+        var cur = b[kind];
+        var pv = h("div", { cls: "brand-pv " + kind + (cur ? "" : " empty") }, cur ? h("img", { src: cur, alt: label }) : h("span", { text: "No " + label.toLowerCase() + " yet" }));
+        var up = h("button", { type: "button", cls: "btn alt", text: cur ? "Change" : "Upload " + label.toLowerCase() });
+        up.addEventListener("click", function () { uploadTo(up, "/owner/shop/" + kind, max, function () { toast(label + " saved. Guests see it now."); views.settings(); }); });
+        var rm = cur ? h("button", { type: "button", cls: "btn danger", text: "Remove", on: { click: function () {
+          ask("Remove the " + label.toLowerCase() + "?", null, "Remove", function () { api("DELETE", "/owner/shop/" + kind).then(function (x) { toast(x.ok ? label + " removed." : errMsg(x, "It was not removed.")); views.settings(); }); });
+        } } }) : null;
+        return h("div", { cls: "brand-box" }, h("b", { text: label }), h("p", { cls: "muted", text: hint }), pv, h("div", { cls: "brand-acts" }, up, rm));
+      }
+      app.appendChild(card(cardHead("Logo and cover photo", "Shown at the top of your menu on every guest's phone."),
+        h("div", { cls: "brand-row" },
+          brandBox("logo", "Logo", "Square works best. A PNG with a clear background looks neatest.", 800),
+          brandBox("cover", "Cover photo", "A wide photo of your food or your place. It fills the welcome banner.", 2000))));
       app.appendChild(card(cardHead("Tax and service charge", "Issued bills never change when you edit these."),
         h("div", { cls: "row" }, h("label", null, "GST registered", f.gst_registered), h("label", null, "Menu prices include GST", f.prices_include_gst), h("label", null, "GST rate (%)", f.gst_rate), h("label", null, "Service charge (%)", f.service_charge_rate))));
       app.appendChild(card(cardHead("Business day", "Late-night sales after midnight count towards the day they started."),

@@ -61,4 +61,4 @@ The container runs as the `node` user: the mounted folder must be writable by it
 
 Owners change their own password and the staff PIN under **Settings** (`src/owner/account.ts`). Ask them to replace the temporary password on day one, and to change the PIN whenever a staff member leaves.
 
-Not yet possible: owners uploading their own dish photos.
+Owners add their own logo and cover photo in Settings, and a photo and a short description for any dish in Menu. Their photo replaces the stock one.

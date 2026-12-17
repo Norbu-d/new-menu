@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { Prisma } from "@prisma/client";
 import { authOf, requireOwner } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
+import { brandingOf } from "../media/images.js";
 import { AppError } from "../lib/errors.js";
 import { sendTestMessage } from "../sink/forward.js";
 import { ShopUpdate } from "./schemas.js";
@@ -26,7 +27,10 @@ const view = (s: Prisma.ShopGetPayload<object>) => ({
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/owner/shop", { preHandler: requireOwner }, async (req) => {
     const { shop_id } = authOf(req);
-    return { shop: view(await withTenant(shop_id, (tx) => tx.shop.findUniqueOrThrow({ where: { id: shop_id } }))) };
+    return withTenant(shop_id, async (tx) => {
+      const shop = await tx.shop.findUniqueOrThrow({ where: { id: shop_id } });
+      return { shop: view(shop), branding: await brandingOf(tx, shop.slug) };
+    });
   });
 
   app.patch("/owner/shop", { preHandler: requireOwner }, async (req) => {

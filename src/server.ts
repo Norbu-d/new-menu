@@ -3,6 +3,7 @@ import cookie from "@fastify/cookie";
 import { authRoutes } from "./auth/index.js";
 import { menuRoutes } from "./menu/public.js";
 import { photoRoutes } from "./menu/photos.js";
+import { imageRoutes } from "./media/images.js";
 import { orderRoutes } from "./orders/create.js";
 import { statusRoutes } from "./orders/status.js";
 import { sseRoutes } from "./events/sse.js";
@@ -56,6 +57,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(authRoutes);
   await app.register(menuRoutes);
   await app.register(photoRoutes);
+  await app.register(imageRoutes);
   await app.register(orderRoutes);
   await app.register(statusRoutes);
   await app.register(boardRoutes);

@@ -63,6 +63,7 @@ export async function dropShop(shopId: string): Promise<void> {
   await ownerDb.tableSession.deleteMany(w);
   await ownerDb.table.deleteMany(w);
   await ownerDb.menuItem.deleteMany(w);
+  await ownerDb.image.deleteMany(w);
   await ownerDb.authSession.deleteMany(w);
   await ownerDb.device.deleteMany(w);
   await ownerDb.user.deleteMany(w);
