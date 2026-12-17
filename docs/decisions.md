@@ -183,7 +183,12 @@ section chip or the buttons at the foot of the page turn it (`src/menu/bookScrip
   time, so a turn does not stall while they unpack. With the processor slowed 4x the turn starts after
   one short frame (about 90 ms) and then runs without dropped frames.
 - Guests who prefer reduced motion get an instant page change.
-- First-time guests see a swiping hand; a tap or a turn hides it for good on that phone (localStorage).
+- A swiping hand shows on each page load for a guest's first four visits on that phone (counted in
+  localStorage), because guests forget; a tap or a turn hides it for that visit.
+- The turn folds the page toward its spine with a perspective that grows with the page width, so wide
+  screens do not see the page swell toward them; `scrollbar-gutter: stable` stops sideways shifts.
+- To keep the dishes in the first screen, the welcome banner is a slim strip and the table's bill on
+  the menu page is one line (count and total) that unfolds on a tap. The total is never hidden.
 - The browser's own swipe-back gesture is turned off on the menu, so a right swipe turns the page
   instead of leaving the menu.
 - Menu-only shops get this script too (it carries no ordering code).
@@ -200,6 +205,8 @@ after 30 days. Neon's owner role has BYPASSRLS and CREATEROLE.
 - Render's free plan has no pre-deploy step, so `ops/render-start.mjs` checks the owner role's rights,
   runs `prisma migrate deploy`, enables qrmenu_app and then starts the server as qrmenu_app. It stops
   with a clear message on a database without BYPASSRLS.
+- PUBLIC_BASE_URL must be a plain http(s) address with no path or login, or the app refuses to start.
+  It goes into every QR code; a database URL pasted there once put the database password in them.
 - Tested with the production image against an empty database whose owner is not a superuser (as on
   Neon): migrations, onboarding, owner login, a photo upload and the guest menu all worked.
 - Free-plan limits: the service sleeps after 15 minutes idle and takes about a minute to wake. Neon's

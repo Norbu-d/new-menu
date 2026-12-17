@@ -9,7 +9,17 @@ const EnvSchema = z.object({
   HOST: z.string().default("0.0.0.0"),
   TZ: z.literal("Asia/Thimphu"),
   /** Origin printed into table QR codes, e.g. https://menu.example.bt (no trailing slash). */
-  PUBLIC_BASE_URL: z.string().url().regex(/[^/]$/, "no trailing slash").optional(),
+  PUBLIC_BASE_URL: z
+    .string()
+    .url()
+    .regex(/[^/]$/, "no trailing slash")
+    // It goes into every printed QR code, so it must be the site's own web address. A database URL
+    // pasted here by mistake once put the database password into the QR codes.
+    .refine((v) => {
+      const u = new URL(v);
+      return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password && u.pathname === "/" && !u.search;
+    }, "must be the site's own web address, like https://menu.example.bt (no path, no login)")
+    .optional(),
   /** Sink tier (Phase 8): the platform's one Telegram bot. Server-side only, never sent to a browser,
    *  never stored in the DB, never logged. Unset = Telegram forwarding unavailable. */
   TELEGRAM_BOT_TOKEN: z.preprocess(
