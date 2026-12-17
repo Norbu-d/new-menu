@@ -1,0 +1,26 @@
+# Automatic HTTPS for {$DOMAIN} (Let's Encrypt). With DOMAIN=localhost Caddy uses its own local CA,
+# which is how the stack is smoke-tested before it goes on a real host.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	# Compress everything EXCEPT the live board stream: an encoder buffers, and a buffered SSE stream
+	# delivers orders late (D-05).
+	@compressible not path /staff/events
+	encode @compressible zstd gzip
+
+	# SSE: flush every event immediately, never buffer.
+	@sse path /staff/events
+	reverse_proxy @sse app:3000 {
+		flush_interval -1
+	}
+
+	reverse_proxy app:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}

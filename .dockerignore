@@ -1,0 +1,12 @@
+node_modules
+dist
+legacy
+tests
+docs
+.git
+.env
+.env.*
+!.env.example
+*.log
+docker-compose*.yml
+Caddyfile

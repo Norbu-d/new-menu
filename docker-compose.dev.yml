@@ -1,0 +1,20 @@
+# Local development database only. Production compose lands in Phase 7.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qrmenu
+      POSTGRES_PASSWORD: qrmenu
+      POSTGRES_DB: qrmenu
+      TZ: UTC
+    ports:
+      - "5433:5432"
+    volumes:
+      - qrmenu_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qrmenu"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  qrmenu_pg:

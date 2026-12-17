@@ -1,0 +1,7 @@
+import type { FastifyInstance } from "fastify";
+import { serveStatic } from "../lib/static.js";
+
+/** Staff PWA shell (public/staff). */
+export async function staffUiRoutes(app: FastifyInstance): Promise<void> {
+  serveStatic(app, "/staff", ["index.html", "app.js", "app.css", "sw.js", "manifest.webmanifest", "icon.svg"]);
+}
