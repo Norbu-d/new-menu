@@ -24,7 +24,7 @@
     return el;
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-  function toast(msg) { var t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 3500); }
+  function toast(msg, ms) { var t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, ms || 3500); }
   function uuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
     var a = new Uint8Array(16); crypto.getRandomValues(a); a[6] = a[6] & 15 | 64; a[8] = a[8] & 63 | 128;
@@ -142,7 +142,19 @@
     api("GET", "/staff/snapshot").then(function (r) { if (r.ok) { onSnapshot(r.body); if (S.mode === "off") setMode("poll"); } })
       .catch(function () { setMode("off"); });
   }
-  function onSnapshot(s) { S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); alarm(); flush(); }
+  function onSnapshot(s) {
+    // A ticket that was New and is now cancelled without this tablet doing it: the guest took it
+    // back (or another tablet did). Say so, in case the cook already started it.
+    if (S.snap) {
+      var was = {};
+      S.snap.orders.forEach(function (o) { if (effective(o).status === "pending") was[o.id] = o; });
+      s.orders.forEach(function (o) {
+        var mine = S.queue.some(function (a) { return a.order_id === o.id; });
+        if (was[o.id] && o.status === "cancelled" && !mine) toast("Order #" + o.short_code + " for table " + o.table + " was cancelled. Do not make it.", 10000);
+      });
+    }
+    S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); alarm(); flush();
+  }
 
   // ---------- actions (offline-first) ----------
   function act(order, to, reason) {
@@ -156,7 +168,7 @@
     var a = S.queue[0];
     api("POST", "/staff/orders/" + a.order_id + "/transition", { action_id: a.action_id, from: a.from, to: a.to, reason: a.reason })
       .then(function (r) {
-        if (r.ok) return dequeue(a.action_id);
+        if (r.ok) { applyLocal(a); return dequeue(a.action_id); }
         if (r.status >= 400 && r.status < 500) {
           toast((r.body && r.body.error && r.body.error.message) || "That change was not saved.");
           return dequeue(a.action_id);
@@ -165,6 +177,15 @@
       })
       .then(function () { flushing = false; render(); flush(); })
       .catch(function () { flushing = false; setTimeout(flush, 5000); });
+  }
+  // Keep a saved change on screen until the server's next snapshot arrives. Without this the ticket
+  // jumped back to its old lane for a moment between the reply and the snapshot.
+  function applyLocal(a) {
+    var o = S.snap && S.snap.orders.filter(function (x) { return x.id === a.order_id; })[0];
+    if (!o) return;
+    var now = new Date(Date.now() + (S.skew || 0)).toISOString();
+    o.status = a.to;
+    if (a.to === "preparing") o.accepted_at = now; else o.completed_at = now;
   }
   window.addEventListener("online", function () { flush(); if (!S.es && S.token) connect(); });
   window.addEventListener("offline", function () { setMode("off"); });
@@ -194,20 +215,23 @@
     pending.concat(cooking).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); })
       .forEach(function (o) { (perTable[o.table] = perTable[o.table] || []).push(o.id); });
     var ctx = { perTable: perTable };
-    app.appendChild(allDay(pending.concat(cooking), done.length));
+    app.appendChild(allDay(pending.concat(cooking)));
     var board = h("div", { cls: "kds" },
       lane("New", "new", pending, "No new orders", ctx),
-      lane("Cooking", "cook", cooking, pending.length ? "Accept a new order to start it" : "Nothing cooking", ctx));
-    // Width follows the work: whichever lane holds more tickets gets more columns.
-    var w = function (n) { return Math.max(1, Math.min(n, 4)); };
-    board.children[0].style.flexGrow = String(w(pending.length));
-    board.children[1].style.flexGrow = String(w(cooking.length));
+      lane("Cooking", "cook", cooking, pending.length ? "Accept a new order to start it" : "Nothing cooking", ctx),
+      doneLane(done.slice(0, 30)));
+    // Width follows the work: whichever lane holds more tickets gets more columns, and an empty
+    // lane shrinks to a narrow strip instead of holding a ticket's width for nothing.
+    [pending.length, cooking.length].forEach(function (n, k) {
+      var el = board.children[k];
+      el.style.flexGrow = String(n ? Math.min(n, 4) : 0);
+      if (!n) el.classList.add("idle");
+    });
     app.appendChild(board);
-    if (S.showDone) app.appendChild(doneList(done.slice(0, 30)));
     seenReady = true;
     alarm();
   }
-  function allDay(live, nDone) {
+  function allDay(live) {
     var food = {}, drinks = {};
     live.forEach(function (o) { o.items.forEach(function (i) { if (i.qty > 0) { var m = i.drink ? drinks : food; m[i.name_snapshot] = (m[i.name_snapshot] || 0) + i.qty; } }); });
     var strip = h("div", { cls: "allday", role: "region", "aria-label": "Dishes still to cook" });
@@ -220,8 +244,6 @@
     if (!list.firstChild) list.appendChild(h("span", { cls: "ad-none", text: "Nothing to cook right now" }));
     strip.appendChild(h("span", { cls: "ad-lbl", text: "To cook" }));
     strip.appendChild(list);
-    strip.appendChild(h("button", { type: "button", cls: "ad-done" + (S.showDone ? " on" : ""), "aria-pressed": S.showDone ? "true" : "false",
-      text: (S.showDone ? "Hide done" : "Done") + " (" + nDone + ")", on: { click: function () { S.showDone = !S.showDone; render(); } } }));
     return strip;
   }
   function lane(title, key, list, empty, ctx) {
@@ -269,17 +291,23 @@
     if (e.queued) el.appendChild(h("p", { cls: "muted", text: "Saved on this tablet, will sync when online." }));
     return el;
   }
-  function doneList(list) {
-    var c = h("section", { cls: "donelist" }, h("h2", { text: "Done in the last 3 hours" }));
-    if (!list.length) c.appendChild(h("p", { cls: "muted", text: "Nothing finished yet." }));
-    var grid = h("div", { cls: "done-grid" });
+  // Third lane: what left the kitchen in the last 3 hours, newest first. One short row each, so it
+  // shows the cook what went out without taking room from New and Cooking.
+  function doneLane(list) {
+    var served = list.filter(function (o) { return effective(o).status === "served"; }).length;
+    var c = h("section", { cls: "lane lane-done" }, h("h2", null, h("span", { text: "Served" }), h("span", { cls: "cnt", text: String(served) })));
+    var body = h("div", { cls: "lane-body" });
+    if (!list.length) body.appendChild(h("div", { cls: "empty", text: "Nothing served yet" }));
     list.forEach(function (o) {
       var st = effective(o).status, at = o.completed_at ? new Date(o.completed_at) : null;
-      grid.appendChild(h("div", { cls: "dn " + st },
-        h("b", { text: "Table " + o.table }), h("span", { cls: "code-s", text: "#" + o.short_code }),
-        h("span", { cls: "st", text: (st === "served" ? "Served" : "Cancelled") + (at ? " " + at.toTimeString().slice(0, 5) : "") })));
+      var key = o.id + ":" + st, fresh = seenReady && !seen[key]; seen[key] = 1;
+      var what = o.items.filter(function (i) { return i.qty > 0; }).map(function (i) { return i.qty + " " + i.name_snapshot; }).join(", ");
+      body.appendChild(h("div", { cls: "dn " + st + (fresh ? " fresh" : "") },
+        h("b", { text: "T" === String(o.table).charAt(0) ? o.table : "Table " + o.table }), h("span", { cls: "code-s", text: "#" + o.short_code }),
+        h("span", { cls: "at", text: (st === "cancelled" ? "Cancelled " : "") + (at ? at.toTimeString().slice(0, 5) : "") }),
+        what ? h("span", { cls: "what", text: what }) : null));
     });
-    c.appendChild(grid);
+    c.appendChild(body);
     return c;
   }
   // In-app confirm, styled like the rest of the board (the browser's confirm() shows "localhost says").

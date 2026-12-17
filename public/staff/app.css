@@ -50,8 +50,6 @@ main{padding:10px 10px 20px}
 .ad b{font-size:1.1rem;font-variant-numeric:tabular-nums}
 .ad.drink{background:none;color:var(--muted);box-shadow:inset 0 0 0 1px #DADADF}.ad.drink b{font-size:.95rem}
 .ad-none{color:var(--muted);font-weight:600;padding:6px 0}
-.ad-done{flex:none;min-height:42px;border:0;border-radius:12px;padding:0 14px;background:var(--soft);font-weight:700;white-space:nowrap}
-.ad-done.on{background:var(--ink);color:#fff}
 
 /* lanes: narrow New beside a wide Cooking grid */
 .kds{display:flex;gap:10px;align-items:flex-start}
@@ -64,7 +62,13 @@ main{padding:10px 10px 20px}
 .lane-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:8px;align-items:start}
 .lane-body > .empty{grid-column:1/-1}
 .lane .card{margin:0}
-@media(max-width:700px){.kds{flex-direction:column;align-items:stretch}.lane{min-width:0}}
+.lane-done{flex:0 0 210px;min-width:0;overflow:hidden}
+.lane-done .lane-body > *{min-width:0}
+.lane-done h2::before{background:var(--done)}.lane-done .cnt{background:var(--done);color:#fff}
+.lane-done .lane-body{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.lane.idle{min-width:150px;flex-basis:150px}.lane.idle .lane-body{display:block}.lane.idle .empty{padding:18px 8px}
+@media(max-width:1100px){.lane{min-width:200px}.lane-done{flex-basis:160px;min-width:0}.lane.idle{min-width:150px}.lane-body{grid-template-columns:repeat(auto-fill,minmax(188px,1fr))}.card .tbl small{display:none}}
+@media(max-width:700px){.kds{flex-direction:column;align-items:stretch}.lane,.lane.idle{min-width:0}.lane-done{flex-basis:auto}}
 
 /* tickets */
 .card{background:#fff;border-radius:16px;padding:9px 10px 10px 15px;margin-bottom:8px;box-shadow:0 1px 2px rgba(20,20,23,.05),0 8px 20px rgba(20,20,23,.06);position:relative;overflow:hidden;transition:transform .25s var(--ease),box-shadow .25s}
@@ -72,10 +76,10 @@ main{padding:10px 10px 20px}
 .card.pending::before{background:var(--red)}.card.preparing::before{background:var(--prep)}
 .card.pending{box-shadow:0 0 0 2px var(--red),0 14px 30px rgba(229,37,42,.18)}
 .card.queued{opacity:.85;outline:2px dashed var(--prep);outline-offset:-2px}
-.card.fresh{animation:land .5s var(--ease) both}
+.card.fresh{animation:land .3s var(--ease) both}
 @keyframes land{from{opacity:0;transform:translateY(-12px) scale(.97)}}
-.head{display:flex;align-items:center;gap:8px;min-width:0}
-.card .tbl{font:italic 900 1.7rem/1 var(--display);letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.card .tbl{flex:none;font:italic 900 1.7rem/1.1 var(--display);letter-spacing:-.01em;white-space:nowrap;padding-right:.18em}
 .card .tbl small{font:700 .78rem var(--font);letter-spacing:0;color:var(--muted);vertical-align:.35em}
 .multi{flex:none;background:var(--ink);color:#fff;border-radius:8px;padding:3px 8px;font-weight:700;font-size:.8rem;white-space:nowrap}
 .meta{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
@@ -105,13 +109,14 @@ button.line:active{background:var(--soft)}
 @media(max-height:700px){.allday{margin-bottom:8px;padding-block:4px}.line{min-height:30px;padding:3px 4px}.acts button{min-height:42px}.card{padding-top:7px}.lane h2{margin:2px 6px 8px}}
 .empty{color:var(--muted);text-align:center;padding:24px 10px;font-weight:600;border:2px dashed #DADADF;border-radius:18px}
 
-/* finished tickets, behind the Done toggle */
-.donelist{margin-top:12px;background:#EDEDF1;border-radius:20px;padding:8px 10px 10px}
-.donelist h2{margin:4px 4px 10px;font:italic 900 1rem var(--display)}
-.done-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
-.dn{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;background:rgba(255,255,255,.8);border-radius:12px;padding:8px 12px;border-left:4px solid var(--done)}
-.dn.cancelled{border-left-color:var(--muted)}.dn.cancelled b{text-decoration:line-through;color:var(--muted)}
-.code-s{color:var(--muted);font-size:.85rem}.dn .st{width:100%;font-size:.82rem;color:var(--ink2)}
+/* Served lane rows */
+.dn{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;background:#fff;border-radius:12px;padding:7px 10px;border-left:4px solid var(--done);box-shadow:0 1px 2px rgba(20,20,23,.05)}
+.dn b{font:italic 900 1.15rem/1.2 var(--display);padding-right:.15em}
+.dn.cancelled{border-left-color:var(--muted);background:rgba(255,255,255,.6)}.dn.cancelled b{text-decoration:line-through;color:var(--muted)}
+.dn .at{margin-left:auto;font-size:.8rem;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
+.dn .what{width:100%;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dn.fresh{animation:land .3s var(--ease) both}
+.code-s{color:var(--muted);font-size:.8rem}
 
 /* PIN + setup: white card, a dark slab heading strip */
 .pin,.form{margin:4vh auto;background:#fff;border-radius:24px;padding:24px 20px;box-shadow:0 2px 4px rgba(20,20,23,.04),0 24px 60px rgba(20,20,23,.1);animation:rise .5s var(--ease) both}
