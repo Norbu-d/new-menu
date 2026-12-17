@@ -4,8 +4,8 @@
  * JavaScript see every dish; this script only hides the pages that are not open.
  *
  * The turn animates one element the size of the screen with transform and opacity only, so the
- * phone's compositor runs it without re-laying out the page. A first-time guest sees a swiping hand
- * once; after a tap or a turn it never shows again (localStorage).
+ * phone's compositor runs it without re-laying out the page. A swiping hand shows on each page load
+ * for a guest's first four visits (counted in localStorage); a tap or a turn hides it for that visit.
  *
  * Talks to the cart script only through the "menu:filter" event it fires after search or "Veg only".
  */
@@ -15,7 +15,7 @@ export const BOOK_SCRIPT = `(function(){
 var book=document.getElementById('book');if(!book)return;
 var secs=[].slice.call(book.querySelectorAll('.cat'));if(secs.length<2)return;
 var de=document.documentElement,nav=document.querySelector('.tabs'),tabs=[].slice.call(document.querySelectorAll('.tab')),q=document.getElementById('q'),live=document.getElementById('pg-live');
-var calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),cur=0,busy=false,flat=false,hold=0,K='menu:swiped',hint=null;
+var calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),cur=0,busy=false,flat=false,hold=0,K='menu:hint-shown',SHOWS=4,counted=false,hint=null;
 function title(s){return s.querySelector('h2').textContent}
 function pages(){return secs.filter(function(s){return !s.hidden})}
 function navBottom(){return nav?Math.max(0,nav.getBoundingClientRect().bottom):0}
@@ -37,7 +37,7 @@ secs.forEach(function(s){var f=document.createElement('div'),c=document.createEl
 function foot(){var v=pages();v.forEach(function(s,k){var pv=v[k-1],nx=v[k+1];s._c.textContent=(k+1)+' / '+v.length;
  [[s._p,pv,'Previous page: '],[s._n,nx,'Next page: ']].forEach(function(x){var b=x[0],to=x[1];b.classList.toggle('none',!to);b.disabled=!to;
   if(to){b._to=secs.indexOf(to);b.firstChild.textContent=title(to);b.setAttribute('aria-label',x[2]+title(to))}else b._to=null})})}
-function seen(){try{localStorage.setItem(K,'1')}catch(e){}if(hint){var h=hint;hint=null;h.classList.add('out');setTimeout(function(){h.remove()},320)}}
+function seen(){if(hint){var h=hint;hint=null;h.classList.add('out');setTimeout(function(){h.remove()},320)}}
 function layer(cls,t,l,w,h){var d=document.createElement('div');d.className=cls;d.style.cssText='top:'+t+'px;left:'+l+'px;width:'+w+'px;height:'+h+'px';document.body.appendChild(d);return d}
 function turn(i){
  if(busy||flat||i===cur||!secs[i]||secs[i].hidden)return;
@@ -48,7 +48,7 @@ function turn(i){
  // Freeze the open page where it is on screen, as a fixed sheet only as tall as the screen.
  from.classList.add('ghost');from.style.cssText='top:'+gt+'px;left:'+r.left+'px;width:'+r.width+'px;height:'+(gb-gt)+'px';
  show(i);from.scrollTop=gt-r.top;if(deep)jump(top);
- var P='perspective(1700px) ',A=P+'rotateY(0deg)',B=P+'rotateY(-97deg)',D=560,E='cubic-bezier(.5,.08,.35,1)',moving,shade,under,an=[],t2,undo;
+ var P='perspective('+Math.round(Math.max(2800,r.width*9))+'px) ',A=P+'rotateY(0deg)',B=P+'rotateY(-92deg)',D=480,E='cubic-bezier(.45,.05,.3,1)',moving,shade,under,an=[],t2,undo;
  if(fwd){
   // The open page lifts from its left edge and turns away, uncovering the next one.
   moving=from;from.style.zIndex=4;
@@ -94,15 +94,17 @@ var m=/^#c(\\d+)$/.exec(location.hash),first=m&&secs[+m[1]]?+m[1]:0;
 book.classList.add('paged');foot();show(first);
 // Cards rise in once on load; after that, pages that open must not replay it mid-turn.
 setTimeout(function(){book.classList.add('flipped')},1200);
-var was=true;try{was=localStorage.getItem(K)==='1'}catch(e){}
-if(!was){hint=document.createElement('button');hint.type='button';hint.className='swipe-hint';hint.hidden=true;
+// The tip shows on each page load for a guest's first SHOWS visits on this phone, then stops.
+var shown=SHOWS;try{shown=parseInt(localStorage.getItem(K)||'0',10)||0}catch(e){}
+function count(){if(counted)return;counted=true;try{localStorage.setItem(K,String(shown+1))}catch(e){}}
+if(shown<SHOWS){hint=document.createElement('button');hint.type='button';hint.className='swipe-hint';hint.hidden=true;
  hint.innerHTML='<span class="hand">${HAND.replace(/'/g, "\\'")}</span><span class="ht"><b>Swipe to turn the page</b><small>Tap to hide</small></span>';
  hint.setAttribute('aria-label','Swipe left or right to turn the page. Tap to hide this tip.');hint.addEventListener('click',seen);document.body.appendChild(hint);
- if('IntersectionObserver' in window){new IntersectionObserver(function(es){if(hint)hint.hidden=!es[0].isIntersecting},{rootMargin:'-30% 0px -30% 0px'}).observe(book)}else hint.hidden=false}
+ if('IntersectionObserver' in window){new IntersectionObserver(function(es){if(!hint)return;hint.hidden=!es[0].isIntersecting;if(!hint.hidden)count()},{rootMargin:'-30% 0px -30% 0px'}).observe(book)}else{hint.hidden=false;count()}}
 })();`;
 
 export const BOOK_CSS = `
-html,body{overscroll-behavior-x:none}
+html,body{overscroll-behavior-x:none}html{scrollbar-gutter:stable}
 .pgnav{display:none}
 .book.paged .cat:not(.cur):not(.ghost){display:none}
 .book.paged .cat.cur{min-height:calc(100vh - 150px);display:flex;flex-direction:column}

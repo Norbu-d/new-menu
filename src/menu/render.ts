@@ -25,7 +25,7 @@ export function gstNote(shop: Pick<Shop, "gst_registered" | "prices_include_gst"
  * The running bill: every order on this table's open session with status, and the total so far.
  * Always rendered open, never behind a tap: the customer is the auditor.
  */
-export function renderBill(view: SessionView | null, shop: Shop, highlightOrderId?: string): string {
+export function renderBill(view: SessionView | null, shop: Shop, highlightOrderId?: string, opts: { folded?: boolean } = {}): string {
   if (!view || view.orders.length === 0) return "";
   const orders = view.orders
     .map((o) => {
@@ -45,10 +45,13 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
     shop.gst_registered && !view.gst.isZero()
       ? `<div class="tr muted"><span>GST${shop.prices_include_gst ? " (included)" : ""}</span><span class="num">${esc(formatNu(view.gst))}</span></div>`
       : "";
-  return `<section class="card bill" aria-label="Your table's bill so far"><div class="bh"><h2>Your table's bill so far</h2><span class="muted">${view.orders.length} ${view.orders.length === 1 ? "order" : "orders"}</span></div>${orders}
+  // On the menu it is one line (title, count, total) that opens on a tap, so the menu stays in view;
+  // the total itself is never hidden. On the order status page it starts open.
+  const n = view.orders.length;
+  return `<details class="card bill"${opts.folded ? "" : " open"}><summary class="bh"><span class="bt"><b>Your table's bill so far</b><small>${n} ${n === 1 ? "order" : "orders"}${opts.folded ? " · tap to see them" : ""}</small></span><span class="num bs">${esc(formatNu(view.total))}</span><span class="chev" aria-hidden="true"></span></summary>${orders}
 <div class="tot">${shop.prices_include_gst ? "" : `<div class="tr muted"><span>Subtotal</span><span class="num">${esc(formatNu(view.subtotal))}</span></div>`}${gstRow}
 <div class="tr big"><span>Total so far</span><span class="num">${esc(formatNu(view.total))}</span></div></div>
-<p class="fine">Check this matches what you ordered. Cancelled orders and removed items are not charged. Any service charge is added at billing.</p></section>`;
+<p class="fine">Check this matches what you ordered. Cancelled orders and removed items are not charged. Any service charge is added at billing.</p></details>`;
 }
 
 /** Tile colourways, rotating dish by dish: pale grounds with one strong ink each, like product shots. */
@@ -85,12 +88,12 @@ export const MENU_CSS = `
 .search{margin:14px 0 0;display:flex;align-items:center;gap:10px;background:var(--soft);border:1px solid transparent;border-radius:16px;padding:0 16px;transition:border-color .2s,background .2s,box-shadow .2s}
 .search:focus-within{background:#fff;border-color:var(--red);box-shadow:0 0 0 4px rgba(229,37,42,.12)}
 .search svg{width:18px;height:18px;color:var(--muted);flex:none}.search input{flex:1;border:0;outline:0;font:inherit;padding:13px 0;background:transparent;color:var(--ink);min-width:0}
-.hero{position:relative;overflow:hidden;margin:14px 0 0;border-radius:24px;padding:24px 22px 22px;color:#fff;background:radial-gradient(120% 140% at 100% 0,#3A1416 0,transparent 55%),linear-gradient(135deg,#1B1B21,#2B2B33);box-shadow:0 18px 40px rgba(20,20,23,.25);animation:rise .5s var(--ease) both}
-.hero::before{content:"";position:absolute;right:-40px;top:-30px;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle,rgba(229,37,42,.55),transparent 65%)}
-.hero-ph{position:absolute;right:-34px;top:50%;width:176px;height:176px;margin-top:-88px;border-radius:50%;object-fit:cover;border:5px solid rgba(255,255,255,.1);box-shadow:0 22px 44px rgba(0,0,0,.5);animation:spin-in .8s var(--ease) both}
+.hero{position:relative;overflow:hidden;margin:12px 0 0;border-radius:20px;padding:16px 18px;color:#fff;background:radial-gradient(120% 140% at 100% 0,#3A1416 0,transparent 55%),linear-gradient(135deg,#1B1B21,#2B2B33);box-shadow:0 18px 40px rgba(20,20,23,.25);animation:rise .5s var(--ease) both}
+.hero::before{content:"";position:absolute;right:-30px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(229,37,42,.55),transparent 65%)}
+.hero-ph{position:absolute;right:-14px;top:50%;width:96px;height:96px;margin-top:-48px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.1);box-shadow:0 22px 44px rgba(0,0,0,.5);animation:spin-in .8s var(--ease) both}
 @keyframes spin-in{from{opacity:0;transform:rotate(-25deg) scale(.85)}}
-.hero.has-ph .hs{max-width:20ch}
-.hero.has-cover{min-height:210px;display:flex;flex-direction:column;justify-content:flex-end}
+.hero.has-ph{padding-right:96px}
+.hero.has-cover{min-height:120px;display:flex;flex-direction:column;justify-content:flex-end}
 .hero.has-cover::before{display:none}
 .hero-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hero.has-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(20,20,23,.88),rgba(20,20,23,.25) 70%)}
@@ -98,10 +101,10 @@ export const MENU_CSS = `
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .logo{width:40px;height:40px;border-radius:12px;object-fit:contain;background:#fff;box-shadow:0 0 0 1px var(--line);flex:none}
 .ds{margin:3px 4px 0;font-size:.78rem;line-height:1.35;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.hero .art{position:absolute;right:-6px;bottom:-14px;width:150px;height:150px;color:rgba(255,255,255,.9);transform:rotate(-12deg);stroke-width:1.2}
-.hl{position:relative;font:italic 900 2.05rem/.98 var(--display);letter-spacing:-.025em;text-transform:uppercase;margin:0;max-width:11ch}
-.hl em{display:block;font-style:inherit;color:var(--red)}
-.hs{position:relative;margin:12px 0 0;max-width:24ch;font-size:.9rem;color:rgba(255,255,255,.75)}
+.hero .art{position:absolute;right:-4px;bottom:-12px;width:92px;height:92px;color:rgba(255,255,255,.9);transform:rotate(-12deg);stroke-width:1.2}
+.hl{position:relative;font:italic 900 1.4rem/1.05 var(--display);letter-spacing:-.02em;text-transform:uppercase;margin:0}
+.hl em{font-style:inherit;color:var(--red)}
+.hs{position:relative;margin:6px 0 0;font-size:.85rem;line-height:1.35;color:rgba(255,255,255,.75)}
 .cta{position:relative;display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:11px 18px;border-radius:999px;background:var(--red);color:#fff;font:700 .92rem var(--display);text-decoration:none;box-shadow:0 10px 22px rgba(229,37,42,.4);transition:transform .15s var(--ease)}
 .cta:active{transform:scale(.96)}.cta svg{width:16px;height:16px}
 .meta{margin:10px 2px 0;font-size:.8rem;color:var(--muted)}
@@ -149,7 +152,11 @@ export const MENU_CSS = `
 .credit{text-align:center;font-size:.78rem;margin:28px 0 0}.credit a{color:var(--muted)}
 #none,.empty{text-align:center;color:var(--muted);padding:30px 0}
 .sent{background:#ECF7EF;border-color:#CDEBD5}.sent h2{color:#166534;margin:0 0 4px;font:800 1.05rem var(--display)}
-.bill{margin-top:16px}.bh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}.bh h2{margin:0;font:italic 900 1.1rem var(--display)}
+.bill{margin-top:12px;padding:12px 16px}.bh{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer;min-height:40px}.bh::-webkit-details-marker{display:none}
+.bt{flex:1;min-width:0;display:flex;flex-direction:column}.bt b{font:italic 900 1rem/1.2 var(--display)}.bt small{color:var(--muted);font-size:.8rem;font-weight:600}
+.bs{font:800 1.05rem var(--display);white-space:nowrap}
+.chev{width:10px;height:10px;flex:none;border-right:2.5px solid var(--ink2);border-bottom:2.5px solid var(--ink2);transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s var(--ease)}
+.bill[open] .chev{transform:rotate(-135deg) translate(-2px,-2px)}.bill[open] .bh{margin-bottom:6px}
 .o{padding:10px 0;border-top:1px dashed var(--line)}.o.x{opacity:.5}.bl.rm{opacity:.6}.o.x .bl{text-decoration:line-through}.o.mine{background:var(--red-soft);margin:0 -16px;padding:10px 16px;border-radius:12px}
 .oh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 .bl,.tr{display:flex;justify-content:space-between;gap:12px;font-size:.92rem;padding:2px 0}.bq{color:var(--red)}
@@ -180,7 +187,6 @@ body.lock{overflow:hidden}
 
 const ICON_CART = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5 3H2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>`;
 const ICON_SEARCH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
-const ICON_DOWN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>`;
 /** The hero's line drawing: a steaming bowl, set large and tilted like the product in a sports ad. */
 const HERO_ART = `<svg class="art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 34h48a24 24 0 0 1-48 0z"/><path d="M14 34a18 18 0 0 0 36 0" opacity=".45"/><path d="M24 26c0-4 4-4 4-9M32 26c0-4 4-4 4-9M40 26c0-4 4-4 4-9"/><path d="M22 58h20"/></svg>`;
 
@@ -280,7 +286,7 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
     ? "Browse the menu. Please order with the staff."
     : shop.tier === "sink"
       ? "Pick your dishes and send them to the counter. Pay at the counter."
-      : "Pick your dishes and send them straight to the kitchen. Pay at the end.";
+      : "Pick dishes, send them to the kitchen, pay at the end.";
   // The banner photo: a best seller with a photo if there is one, else the first dish that has one.
   // With a cover photo, it fills the banner instead.
   const heroPhoto = cover ? null : [...a.items.filter((i) => best.has(i.id)), ...a.items].map(photoOf).find(Boolean);
@@ -289,11 +295,11 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
     : heroPhoto
       ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="480" height="360">`
       : HERO_ART;
-  const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p>${entries.length ? `<a class="cta" href="#c0">See the menu ${ICON_DOWN}</a>` : ""}</section>`;
+  const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p></section>`;
   const brand = logo ? `<span class="brand"><img class="logo" src="${logo}" alt="" width="40" height="40"><span class="wm">${wordmark(shop.name)}</span></span>` : `<span class="wm">${wordmark(shop.name)}</span>`;
   const body = `<header class="top"><div class="in">${brand}${cartBtn}</div></header>
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
-${sentBanner}${renderBill(a.bill, shop)}
+${sentBanner}${renderBill(a.bill, shop, undefined, { folded: true })}
 ${catNav}
 ${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 ? `<p id="pg-live" class="sr" aria-live="polite"></p>` : ""}` : `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
