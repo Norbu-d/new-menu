@@ -1,6 +1,6 @@
 /**
  * The only JavaScript on the customer menu: a cart in sessionStorage, posted as one order, plus
- * search and the section chips. Plain ES2017, no framework (D-12). Names are written with
+ * search. Section chips and page turns live in bookScript.ts. Plain ES2017, no framework (D-12). Names are written with
  * textContent, never innerHTML. Prices are integer chhertum (1/100 Nu) for display only; the server
  * recomputes everything.
  */
@@ -42,15 +42,9 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
 var q=$('#q'),vg=$('#vegt'),veg=false;
 function filt(){var t=q?q.value.trim().toLowerCase():'',any=false;
  all('.cat').forEach(function(sec){var vis=0;all('#'+sec.id+' [data-s]').forEach(function(c){var ok=(!t||c.dataset.s.indexOf(t)>=0)&&(!veg||c.dataset.v==='1');c.hidden=!ok;if(ok)vis++});sec.hidden=!vis;if(vis)any=true});
- $('#none').hidden=any}
+ $('#none').hidden=any;document.dispatchEvent(new CustomEvent('menu:filter'))}
 if(q)q.addEventListener('input',filt);
 if(vg)vg.addEventListener('click',function(){veg=!veg;vg.setAttribute('aria-pressed',String(veg));filt()});
-var tabs=all('.tab'),hold=0,calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-function mark(id){tabs.forEach(function(c){var on=c.getAttribute('href')==='#'+id;if(on&&!c.classList.contains('on'))c.parentNode.scrollTo({left:c.offsetLeft-16,behavior:calm?'auto':'smooth'});c.classList.toggle('on',on)})}
-tabs.forEach(function(c){c.addEventListener('click',function(e){var s=document.getElementById(c.getAttribute('href').slice(1));if(!s)return;e.preventDefault();mark(s.id);hold=Date.now()+1000;
- var nav=$('.tabs'),off=(nav?nav.offsetHeight:0)+4;window.scrollTo({top:s.getBoundingClientRect().top+window.pageYOffset-off,behavior:calm?'auto':'smooth'})})});
-if('IntersectionObserver' in window&&tabs.length){var io=new IntersectionObserver(function(es){if(Date.now()<hold)return;es.forEach(function(e){if(e.isIntersecting)mark(e.target.id)})},{rootMargin:'-70px 0px -70% 0px'});
- all('.cat').forEach(function(s){io.observe(s)})}
 function uuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();var a=new Uint8Array(16);crypto.getRandomValues(a);
  a[6]=a[6]&15|64;a[8]=a[8]&63|128;var h=Array.prototype.map.call(a,function(x){return(x+256).toString(16).slice(1)}).join('');
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}

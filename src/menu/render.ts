@@ -3,6 +3,7 @@ import { esc } from "../lib/html.js";
 import { formatNu } from "../lib/money.js";
 import type { SessionView } from "../orders/sessionView.js";
 import { CART_SCRIPT } from "./cartScript.js";
+import { BOOK_SCRIPT, BOOK_CSS } from "./bookScript.js";
 import { dishPhoto } from "./photos.js";
 import { imageUrl } from "../media/images.js";
 
@@ -294,11 +295,11 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
 ${sentBanner}${renderBill(a.bill, shop)}
 ${catNav}
-${sections || `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
+${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 ? `<p id="pg-live" class="sr" aria-live="polite"></p>` : ""}` : `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
 ${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a href="/credits">Photo credits</a></p>` : ""}
 </main>
-${ordering}`;
+${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}`;
 
-  return { title: `${shop.name}, Table ${table.label}`, css: MENU_CSS, body };
+  return { title: `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS, body };
 }

@@ -99,6 +99,13 @@ describe("menu page", () => {
     const res = await app.inject({ method: "GET", url: menuUrl(big, bt.token) });
     const gz = gzipSync(res.body).length;
     assert.ok(gz < 100 * 1024, `menu page is ${gz} bytes gzipped`);
+    // Every section is a page of the book, and the page-turn script comes with it under the nonce.
+    const book = /<div class="book" id="book">([\s\S]*?)<\/div><p id="pg-live"/.exec(res.body);
+    assert.ok(book, "sections are wrapped in the book");
+    const pages = (book![1].match(/<section class="cat"/g) ?? []).length;
+    assert.ok(pages >= 8, `${pages} pages`);
+    assert.equal((res.body.match(/<a class="tab/g) ?? []).length, pages, "one chip per page");
+    assert.match(res.body, /<script nonce="[^"]+">\(function\(\)\{\nvar book=document\.getElementById\('book'\)/);
     await ownerDb.table.delete({ where: { id: t.id } });
     await dropShop(big.shopId);
   });
