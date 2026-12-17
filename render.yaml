@@ -1,0 +1,27 @@
+# Render Blueprint for a TEST deployment (D-28). The app runs as one Docker web service that serves the
+# guest menu, the owner dashboard, the staff board and the API from one address. The database is a Neon
+# project, not Render Postgres: owner login needs a database owner that can bypass row-level security,
+# and Render's free database is deleted after 30 days.
+services:
+  - type: web
+    name: menuqr-bhutan
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: rebuild-qr-ordering
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node ops/render-start.mjs
+    healthCheckPath: /health
+    envVars:
+      # Neon connection string for the owner role (Neon dashboard > Connect, "pooled" switched OFF).
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      # This service's own address, e.g. https://menuqr-bhutan.onrender.com (no trailing slash).
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECRET
+        generateValue: true

@@ -171,3 +171,36 @@ their phones, so every upload is decoded and re-encoded with sharp, never stored
   its first dish in 0.8 s on slow 3G (93 KB, 4 requests).
 
 Dishes also get an optional description of up to 200 characters.
+
+**D-27 — The guest menu turns like a book, one section per page.** Long menus meant long scrolling, and
+guests lost their place. Each section (Starters, Momo, Drinks...) is now a page: a sideways swipe, a
+section chip or the buttons at the foot of the page turn it (`src/menu/bookScript.ts`).
+
+- The whole menu stays in the HTML. Without JavaScript, and while searching, every section shows on one
+  long page as before. "Veg only" skips pages with nothing left on them.
+- The turn moves one sheet only as tall as the screen, using transform and opacity only, so the phone's
+  graphics chip runs it. The next and previous pages' first photos are fetched and decoded ahead of
+  time, so a turn does not stall while they unpack. With the processor slowed 4x the turn starts after
+  one short frame (about 90 ms) and then runs without dropped frames.
+- Guests who prefer reduced motion get an instant page change.
+- First-time guests see a swiping hand; a tap or a turn hides it for good on that phone (localStorage).
+- The browser's own swipe-back gesture is turned off on the menu, so a right swipe turns the page
+  instead of leaving the menu.
+- Menu-only shops get this script too (it carries no ordering code).
+
+**D-28 — Test hosting: the app on Render, the database on Neon, nothing on Netlify.** For a short test
+before the Bhutanese VPS. The guest menu is rendered by the server, and the owner and staff apps sign in
+with a cookie tied to the server's own address, so the screens cannot live on a separate static host
+such as Netlify without breaking sign-in. Render's own Postgres is not used: its owner role cannot
+bypass row-level security, which the owner-login lookup functions need, and its free database is deleted
+after 30 days. Neon's owner role has BYPASSRLS and CREATEROLE.
+
+- `render.yaml` defines one free Docker web service in Singapore. Render generates the JWT, cookie and
+  app-role secrets; the Neon connection string and the public address are typed in once.
+- Render's free plan has no pre-deploy step, so `ops/render-start.mjs` checks the owner role's rights,
+  runs `prisma migrate deploy`, enables qrmenu_app and then starts the server as qrmenu_app. It stops
+  with a clear message on a database without BYPASSRLS.
+- Tested with the production image against an empty database whose owner is not a superuser (as on
+  Neon): migrations, onboarding, owner login, a photo upload and the guest menu all worked.
+- Free-plan limits: the service sleeps after 15 minutes idle and takes about a minute to wake. Neon's
+  free plan has no point-in-time backups worth relying on. Not for real shops.
