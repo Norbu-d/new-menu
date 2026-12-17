@@ -205,6 +205,11 @@ after 30 days. Neon's owner role has BYPASSRLS and CREATEROLE.
 - Render's free plan has no pre-deploy step, so `ops/render-start.mjs` checks the owner role's rights,
   runs `prisma migrate deploy`, enables qrmenu_app and then starts the server as qrmenu_app. It stops
   with a clear message on a database without BYPASSRLS.
+- Render calls its health check path every few seconds, so it points at `/health/live`, which does not
+  touch the database; otherwise Neon's compute never sleeps and its free 100 CU-hours run out mid-month.
+  To stop the free service sleeping during the promotion month, an outside monitor (UptimeRobot) loads
+  the home page, a static file, every 5 minutes. One always-on free service uses about 744 of Render's
+  750 free hours a month.
 - PUBLIC_BASE_URL must be a plain http(s) address with no path or login, or the app refuses to start.
   It goes into every QR code; a database URL pasted there once put the database password in them.
 - Tested with the production image against an empty database whose owner is not a superuser (as on

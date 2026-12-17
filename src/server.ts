@@ -69,6 +69,11 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(ownerRoutes);
   await app.register(siteRoutes);
 
+  // Liveness only: no database query. Render calls its health check path every few seconds, so a
+  // database query here would keep the Neon compute awake around the clock and use up its free
+  // hours (D-28). /health below still checks the database, for people and deploy checks.
+  app.get("/health/live", async () => ({ status: "ok" }));
+
   app.get("/health", async (_req, reply) => {
     try {
       await prisma.$queryRaw`SELECT 1`;

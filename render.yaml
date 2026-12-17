@@ -11,7 +11,9 @@ services:
     branch: rebuild-qr-ordering
     dockerfilePath: ./Dockerfile
     dockerCommand: node ops/render-start.mjs
-    healthCheckPath: /health
+    # Liveness only, no database query: Render calls this every few seconds, and a database query
+    # would keep Neon awake all day and use up its free compute hours.
+    healthCheckPath: /health/live
     envVars:
       # Neon connection string for the owner role (Neon dashboard > Connect, "pooled" switched OFF).
       - key: DIRECT_DATABASE_URL

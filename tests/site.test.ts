@@ -37,3 +37,22 @@ describe("landing page", () => {
     for (const p of photos) assert.equal((await app.inject({ method: "GET", url: p })).statusCode, 200, p);
   });
 });
+
+describe("health checks", () => {
+  it("answers /health/live without a database query, so Render's checks let the database sleep", async () => {
+    const seen: string[] = [];
+    const orig = prisma.$queryRaw.bind(prisma);
+    (prisma as unknown as { $queryRaw: unknown }).$queryRaw = (...a: unknown[]) => { seen.push("query"); return (orig as (...x: unknown[]) => unknown)(...a); };
+    try {
+      const live = await app.inject({ method: "GET", url: "/health/live" });
+      assert.equal(live.statusCode, 200);
+      assert.deepEqual(live.json(), { status: "ok" });
+      assert.deepEqual(seen, [], "no database query");
+      const full = await app.inject({ method: "GET", url: "/health" });
+      assert.equal(full.json().db, "ok");
+      assert.deepEqual(seen, ["query"], "/health still checks the database");
+    } finally {
+      (prisma as unknown as { $queryRaw: unknown }).$queryRaw = orig;
+    }
+  });
+});
