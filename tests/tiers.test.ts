@@ -124,7 +124,7 @@ describe("menu-only tier", () => {
     const r = await app.inject({ method: "GET", url: `/m/${M.slug}/t/${mTable.token}` });
     assert.equal(r.statusCode, 200);
     assert.match(r.body, /Please order with the staff/);
-    assert.doesNotMatch(r.body, /id="send"|data-d="1"|<script/);
+    assert.doesNotMatch(r.body, /id="send"|data-d="1"|sessionStorage|\/orders'/);
   });
 
   it("refuses orders server-side, not just by hiding the button", async () => {

@@ -32,3 +32,4 @@ dist-ssr
 
 # Onboarding output: owner passwords and staff PINs. Never commit.
 onboard-results-*.csv
+.neon

@@ -281,3 +281,5 @@ td.n,th.n{text-align:right}
 .brand-pv.cover{width:100%;aspect-ratio:2/1;max-height:220px}.brand-pv.cover img{width:100%;height:100%;object-fit:cover}
 .brand-acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 @media(max-width:720px){.brand-row{grid-template-columns:1fr}}
+.np{display:flex;flex-direction:column;gap:6px;font-size:.82rem;font-weight:600;color:var(--ink2)}
+.np .ph-btn{width:76px;height:52px}

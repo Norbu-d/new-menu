@@ -429,11 +429,31 @@
       var cats = h("datalist", { id: "cats" }); Array.from(new Set(r.body.items.map(function (i) { return i.category; }))).forEach(function (c) { cats.appendChild(h("option", { value: c })); });
       var veg = h("input", { type: "checkbox" }), exempt = h("input", { type: "checkbox" });
       var desc = h("input", { placeholder: "e.g. Cheese and green chilli, served with red rice", maxlength: "200" });
+      // A photo can be chosen before the dish exists; it is uploaded right after the dish is added.
+      var newPhoto = null, addBtn;
+      var npBtn = h("button", { type: "button", cls: "ph-btn", "data-label": "img", title: "Add a photo", "aria-label": "Add a photo of the new dish", text: "+ Photo" });
+      var npX = h("button", { type: "button", cls: "ph-x", hidden: "", "aria-label": "Don't use this photo", title: "Don't use this photo", text: "×" });
+      function showNewPhoto(f) {
+        newPhoto = f; clear(npBtn); npBtn.classList.toggle("has", !!f); npX.hidden = !f;
+        if (f) { var u = URL.createObjectURL(f); npBtn.appendChild(h("img", { src: u, alt: "" })); } else npBtn.textContent = "+ Photo";
+      }
+      npBtn.addEventListener("click", function () { pickPhoto(showNewPhoto); });
+      npX.addEventListener("click", function () { showNewPhoto(null); });
       app.appendChild(card(cardHead("Add a dish", "It appears on every table's menu as soon as you add it."), cats,
         h("div", { cls: "row" }, h("label", { cls: "grow" }, "Name", name), h("label", null, "Price (Nu)", price), h("label", { cls: "grow" }, "Category", cat), h("label", null, "Vegetarian", veg), h("label", null, "GST exempt", exempt),
-          h("label", { cls: "full" }, "Short description (optional)", desc),
-          h("button", { type: "button", cls: "btn", text: "Add dish", on: { click: function () {
-            api("POST", "/owner/menu", { name: name.value, price: price.value, category: cat.value, is_veg: veg.checked, is_exempt: exempt.checked, description: desc.value }).then(function (x) { if (x.ok) { toast("Dish added."); views.menu(); } else toast(errMsg(x, "The dish was not added.")); });
+          h("label", { cls: "grow" }, "Short description (optional)", desc),
+          h("div", { cls: "np" }, h("span", { cls: "np-l" }, "Photo (optional)"), h("span", { cls: "ph-cell" }, npBtn, npX)),
+          addBtn = h("button", { type: "button", cls: "btn", text: "Add dish", on: { click: function () {
+            addBtn.disabled = true; addBtn.textContent = "Adding…";
+            api("POST", "/owner/menu", { name: name.value, price: price.value, category: cat.value, is_veg: veg.checked, is_exempt: exempt.checked, description: desc.value }).then(function (x) {
+              if (!x.ok) { addBtn.disabled = false; addBtn.textContent = "Add dish"; return toast(errMsg(x, "The dish was not added.")); }
+              if (!newPhoto) { toast("Dish added."); return views.menu(); }
+              addBtn.textContent = "Uploading photo…";
+              return sendPhoto("/owner/menu/" + x.body.item.id + "/photo", newPhoto, 1600).then(function (y) {
+                toast(y.ok ? "Dish added with its photo." : "Dish added, but the photo was not saved. Tap + Photo on the dish to try again.");
+                views.menu();
+              }, function (e) { if (e.message !== "auth") { toast("Dish added, but the photo was not saved. Tap + Photo on the dish to try again."); views.menu(); } });
+            }, function (e) { addBtn.disabled = false; addBtn.textContent = "Add dish"; if (e.message !== "auth" && e.message !== "upgrade") toast("No connection. The dish was not added."); });
           } } }))));
       var rows = r.body.items.map(function (it) {
         var p = h("input", { type: "number", step: "0.01", inputmode: "decimal", value: it.price, cls: "price-in", "aria-label": "Price of " + it.name });
