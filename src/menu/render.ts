@@ -108,7 +108,7 @@ export const MENU_CSS = `
 .cta{position:relative;display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:11px 18px;border-radius:999px;background:var(--red);color:#fff;font:700 .92rem var(--display);text-decoration:none;box-shadow:0 10px 22px rgba(229,37,42,.4);transition:transform .15s var(--ease)}
 .cta:active{transform:scale(.96)}.cta svg{width:16px;height:16px}
 .meta{margin:10px 2px 0;font-size:.8rem;color:var(--muted)}
-.srow{display:flex;gap:8px;margin-top:14px}.srow .search{flex:1;margin:0}
+.srow{display:flex;gap:8px;margin-top:14px}.srow .search{flex:1;min-width:0;margin:0}
 .vegt{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:16px;padding:0 14px;font:600 .88rem var(--font);color:var(--ink2);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .vegt[aria-pressed="true"]{background:#ECF7EF;border-color:#BFE3C9;color:#166534}
 .tabs{position:sticky;top:0;z-index:6;margin:18px -16px 0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 16px -12px rgba(20,20,23,.18)}

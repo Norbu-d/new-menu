@@ -28,7 +28,9 @@ export async function withTenant<T>(
       await tx.$queryRaw`SELECT set_config('app.shop_id', ${shopId}, true)`;
       return fn(tx);
     },
-    { timeout: opts?.timeout ?? 10_000, isolationLevel: opts?.isolationLevel },
+    // maxWait: how long to queue for a free pooled connection. Prisma's default of 2 s made guests see
+    // errors when 20 orders arrived at once on a slow database; waiting is better than failing.
+    { maxWait: 20_000, timeout: opts?.timeout ?? 10_000, isolationLevel: opts?.isolationLevel },
   );
 }
 
