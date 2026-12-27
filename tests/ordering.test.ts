@@ -148,6 +148,13 @@ describe("placing orders", () => {
     assert.equal(await ownerDb.order.count({ where: { shop_id: S.shopId } }), 1);
   });
 
+  it("a retry says what the saved order holds, so the page can send dishes added since as a new order", async () => {
+    const res = await order([{ item_id: S.itemId, qty: 2 }, { item_id: momo, qty: 3 }], ref);
+    assert.equal(res.statusCode, 200);
+    const held = Object.fromEntries((res.json().items as { item_id: string; qty: number }[]).map((i) => [i.item_id, i.qty]));
+    assert.deepEqual(held, { [S.itemId]: 2, [momo]: 1 });
+  });
+
   it("a second order joins the same open session with the next short code", async () => {
     const res = await order([{ item_id: momo, qty: 3 }]);
     assert.equal(res.statusCode, 201);

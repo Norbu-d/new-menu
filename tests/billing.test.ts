@@ -307,5 +307,37 @@ describe("void", () => {
     assert.equal(v2.total_so_far, "180.00");
     assert.equal(v2.in_kitchen, 0);
   });
+
+  it("the Bills tab shows the amount the receipt will charge, service charge included", async () => {
+    await ownerDb.shop.update({ where: { id: N.shopId }, data: { service_charge_rate: 10 } });
+    try {
+      const t = await addTable(N.shopId, "V3");
+      const o = await order(N, t.token, [{ item_id: N.itemId, qty: 1 }]);
+      await serve(N, o.orderId);
+      const snap = (await app.inject({ method: "GET", url: "/staff/snapshot", headers: bearer(tok[N.shopId]!.worker) })).json();
+      const shown = snap.sessions.find((s: { table: string }) => s.table === "V3");
+      assert.equal(shown.total_so_far, "198.00");
+      assert.equal(shown.service_charge, "18.00");
+      assert.equal((await close(N, o.sessionId)).json().document.total, shown.total_so_far);
+    } finally {
+      await ownerDb.shop.update({ where: { id: N.shopId }, data: { service_charge_rate: 0 } });
+    }
+  });
+
+  it("an order sent while the bill is being closed starts a new bill, not the paid one", async () => {
+    const t = await addTable(N.shopId, "V4");
+    const o = await order(N, t.token, [{ item_id: N.itemId, qty: 1 }]);
+    await serve(N, o.orderId);
+    let late!: ReturnType<typeof order>;
+    await ownerDb.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM table_sessions WHERE id = ${o.sessionId}::uuid FOR UPDATE`;
+      late = order(N, t.token, [{ item_id: N.itemId, qty: 1 }]);
+      await new Promise((r) => setTimeout(r, 400)); // the order is now waiting on the bill
+      await tx.tableSession.update({ where: { id: o.sessionId }, data: { status: "paid", closed_at: new Date(), paid_at: new Date(), payment_method: "cash" } });
+    });
+    const l = await late;
+    assert.notEqual(l.sessionId, o.sessionId);
+    assert.equal((await ownerDb.tableSession.findUniqueOrThrow({ where: { id: l.sessionId } })).status, "open");
+  });
 });
 

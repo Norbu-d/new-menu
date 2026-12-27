@@ -20,7 +20,9 @@ export function shortCodeFor(n: number): string {
   return `${letter}${((n - 1) % 99) + 1}`;
 }
 
-type Created = { public_id: string; short_code: string; order_id: string; created: boolean };
+type SentItem = { item_id: string; qty: number };
+/** `items` is what the order was placed with, so the guest's page can tell which dishes in its cart are not in it. */
+type Created = { public_id: string; short_code: string; order_id: string; created: boolean; items: SentItem[] };
 
 /**
  * Place an order for a table. One transaction:
@@ -36,8 +38,12 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
 
     const existing = await tx.order.findUnique({
       where: { shop_id_client_ref: { shop_id: shop.id, client_ref: body.client_ref } },
+      include: { items: { select: { item_id: true, qty: true, removed_qty: true } } },
     });
-    if (existing) return { public_id: existing.public_id, short_code: existing.short_code, order_id: existing.id, created: false };
+    if (existing) {
+      const items = existing.items.map((i) => ({ item_id: i.item_id, qty: i.qty + i.removed_qty }));
+      return { public_id: existing.public_id, short_code: existing.short_code, order_id: existing.id, created: false, items };
+    }
 
     const lines = mergeLines(body.items);
     const byId = await loadOrderable(tx, lines);
@@ -78,7 +84,7 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
     await tx.orderEvent.create({
       data: { shop_id: shop.id, order_id: order.id, from_status: null, to_status: "pending", reason: "customer order" },
     });
-    return { public_id: order.public_id, short_code: order.short_code, order_id: order.id, created: true };
+    return { public_id: order.public_id, short_code: order.short_code, order_id: order.id, created: true, items: lines.map((l) => ({ item_id: l.item_id, qty: l.qty })) };
   });
 
   if (result.created) {
@@ -87,8 +93,14 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
   return result;
 }
 
-async function openOrJoinSession(tx: Tx, shopId: string, tableId: string) {
-  const open = await tx.tableSession.findFirst({ where: { table_id: tableId, status: "open" } });
+/**
+ * FOR UPDATE takes the same row lock as closing a bill (billing/session.ts). If staff are closing it
+ * right now, this waits and then finds no open session, so the order starts a new bill. If the order
+ * gets the lock first, the close waits and then refuses, because an order is in the kitchen.
+ */
+async function openOrJoinSession(tx: Tx, shopId: string, tableId: string): Promise<{ id: string }> {
+  const [open] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM table_sessions WHERE table_id = ${tableId}::uuid AND status = 'open' FOR UPDATE`;
   if (open) return open;
   return tx.tableSession.create({ data: { shop_id: shopId, table_id: tableId } });
 }
@@ -148,7 +160,7 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
       const f = await forwardOrder(shop, table, body, req.log);
       req.log.info({ shop_id: shop.id, sink: shop.sink_kind, replay: f.replay }, "customer order forwarded");
       const back = `/m/${encodeURIComponent(shop.slug)}/t/${encodeURIComponent(table.token)}?sent=${f.ref}`;
-      return reply.status(f.replay ? 200 : 201).send({ ref: f.ref, forwarded: true, status_url: back });
+      return reply.status(f.replay ? 200 : 201).send({ ref: f.ref, forwarded: true, items: f.items, status_url: back });
     }
 
     try {
@@ -157,6 +169,7 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(r.created ? 201 : 200).send({
         public_id: r.public_id,
         short_code: r.short_code,
+        items: r.items,
         status_url: `/order/${r.public_id}`,
       });
     } catch (err) {

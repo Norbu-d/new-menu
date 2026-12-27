@@ -13,6 +13,28 @@ import { loadSessionView } from "./sessionView.js";
 const STEPS = ["pending", "preparing", "served"] as const;
 const STEP_LABEL = { pending: "Received", preparing: "Preparing", served: "Served" } as const;
 
+/**
+ * Keeps the page current without reloading it: every 15 s it fetches itself and swaps in the new <main>
+ * only if something changed. If the connection drops, the page stays up, says so, and tries every 5 s.
+ * The cancel button is handled on the document because <main> can be replaced under it.
+ */
+const STATUS_SCRIPT = `(function(){
+var main=document.querySelector('main'),last=main.innerHTML,timer,busy=false;
+function net(off){var n=document.getElementById('net');if(n)n.hidden=!off}
+function next(ms){clearTimeout(timer);timer=setTimeout(check,ms)}
+function check(){if(busy)return;busy=true;var wait=15000,ctl=window.AbortController?new AbortController():null,cut=setTimeout(function(){if(ctl)ctl.abort()},12000);
+ fetch(location.pathname,{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){
+  var m=new DOMParser().parseFromString(t,'text/html').querySelector('main');if(!m)throw 0;
+  net(false);if(m.innerHTML!==last){last=m.innerHTML;main.innerHTML=last}
+  if(!main.querySelector('.more'))wait=0}).catch(function(){net(true);wait=5000}).then(function(){clearTimeout(cut);busy=false;if(wait)next(wait)})}
+window.addEventListener('online',check);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&main.querySelector('.more'))check()});
+document.addEventListener('click',function(ev){var b=ev.target.closest('#cx');if(!b)return;var e=document.getElementById('cxe');b.disabled=true;
+ fetch(location.pathname+'/cancel',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(function(r){return r.json().then(function(j){
+  if(r.ok)check();else{e.textContent=(j.error&&j.error.message)||'Could not cancel. Please ask the staff.';b.disabled=false}})})
+ .catch(function(){e.textContent='No connection. Please ask the staff.';b.disabled=false})});
+next(15000)})();`;
+
 /** The one pre-tenant read for this page: public_id -> shop_id via a SECURITY DEFINER function. */
 async function shopIdForPublicId(publicId: string): Promise<string | null> {
   const rows = await prisma.$queryRaw<{ shop_id: string | null }[]>`SELECT order_shop_by_public_id(${publicId}) AS shop_id`;
@@ -55,7 +77,7 @@ export async function statusRoutes(app: FastifyInstance): Promise<void> {
 <section class="card track">${steps}${canCancel ? `<details class="undo"><summary>Changed your mind?</summary><p>You can cancel until the kitchen accepts the order.</p><button type="button" class="btn ghost" id="cx">Yes, cancel order #${esc(order.short_code)}</button><p class="err" id="cxe" role="alert"></p></details>` : ""}</section>
 ${renderBill(bill, shop, order.id)}
 ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p class="fine c">This page updates by itself.</p>` : `<p class="fine c">This bill is closed${order.session.status === "paid" ? ` and paid: ${esc(formatNu(order.session.total))}` : ""}.</p>`}
-</main>${canCancel ? `<script nonce="__NONCE__">document.getElementById("cx").addEventListener("click",function(){var b=this,e=document.getElementById("cxe");b.disabled=true;fetch(location.pathname+"/cancel",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}).then(function(r){return r.json().then(function(j){if(r.ok)location.reload();else{e.textContent=(j.error&&j.error.message)||"Could not cancel. Please ask the staff.";b.disabled=false}})}).catch(function(){e.textContent="No connection. Please ask the staff.";b.disabled=false})});</script>` : ""}`;
+<p class="net" id="net" role="status" hidden>No connection. Still trying to update.</p></main>${sessionOpen ? `<script nonce="__NONCE__">${STATUS_SCRIPT}</script>` : ""}`;
 
     const nonce = newNonce();
     return sendPage(reply, {
@@ -66,7 +88,7 @@ ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p cla
 .steps .dot{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--line);z-index:1}
 .steps .done,.steps .now{color:var(--ink)}.steps .done::before,.steps .now::before{background:var(--red)}.steps .done .dot{background:var(--red);border-color:var(--red)}
 .steps .now .dot{border-color:var(--red);animation:ring 1.8s ease-out infinite}@keyframes ring{0%{box-shadow:0 0 0 0 rgba(229,37,42,.45)}100%{box-shadow:0 0 0 12px rgba(229,37,42,0)}}.cx{margin:0;font-weight:600;color:var(--muted)}
-.more{display:block;margin:18px 0 0}.undo{margin:16px 4px 0;border-top:1px solid var(--line);padding-top:12px}.undo summary{cursor:pointer;font-weight:700;color:var(--muted);font-size:.9rem}.undo p{margin:8px 0;font-size:.88rem;color:var(--muted)}.undo .btn{width:100%}.undo .err{color:var(--red-d);font-weight:600}.c{text-align:center}`,
+.more{display:block;margin:18px 0 0}.undo{margin:16px 4px 0;border-top:1px solid var(--line);padding-top:12px}.undo summary{cursor:pointer;font-weight:700;color:var(--muted);font-size:.9rem}.undo p{margin:8px 0;font-size:.88rem;color:var(--muted)}.undo .btn{width:100%}.undo .err{color:var(--red-d);font-weight:600}.c{text-align:center}.net{position:fixed;left:16px;right:16px;bottom:16px;z-index:20;margin:0 auto;max-width:420px;padding:12px 16px;border-radius:14px;background:var(--ink);color:#fff;font-weight:600;font-size:.9rem;text-align:center}`,
       body: body.replace("__NONCE__", nonce),
       nonce,
       refreshSeconds: sessionOpen ? 15 : undefined,

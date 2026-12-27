@@ -3,9 +3,9 @@ import { authOf, requireStaff } from "../auth/guard.js";
 import { signSseTicket, verifySseTicket } from "../auth/tokens.js";
 import { withTenant } from "../db/tenant.js";
 import { AppError } from "../lib/errors.js";
-import { buildSnapshot } from "../staff/snapshot.js";
+import { buildSnapshot, type Snapshot } from "../staff/snapshot.js";
 import { SseQuery } from "../staff/schemas.js";
-import { subscribe } from "./bus.js";
+import { subscribe, type ShopEvent } from "./bus.js";
 
 const HEARTBEAT_MS = 20_000;
 const DEBOUNCE_MS = 250;
@@ -42,7 +42,22 @@ export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: numb
       if (!ok) throw new AppError("DEVICE_REVOKED", 401, "This device is no longer registered");
     }
 
-    const first = await buildSnapshot(shopId);
+    // Listen before reading: an order placed while the first snapshot is being built must not be missed.
+    let changed = false;
+    let revoked = false;
+    let onEvent = (e: ShopEvent) => {
+      if (e.type !== "device.revoked") changed = true;
+      else if (e.device_id === deviceId) revoked = true;
+    };
+    const unsubscribe = subscribe(shopId, (e) => onEvent(e));
+    let first: Snapshot;
+    try {
+      first = await buildSnapshot(shopId);
+      if (revoked) throw new AppError("DEVICE_REVOKED", 401, "This device is no longer registered");
+    } catch (err) {
+      unsubscribe();
+      throw err;
+    }
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -66,7 +81,7 @@ export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: numb
         .then((s) => send("snapshot", s))
         .catch((err) => req.log.error({ err, shop_id: shopId }, "sse snapshot failed"));
     };
-    const unsubscribe = subscribe(shopId, (e) => {
+    onEvent = (e) => {
       if (e.type === "device.revoked") {
         if (e.device_id === deviceId) {
           send("revoked", {});
@@ -75,7 +90,8 @@ export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: numb
         return;
       }
       timer ??= setTimeout(pushSnapshot, DEBOUNCE_MS);
-    });
+    };
+    if (changed) timer = setTimeout(pushSnapshot, 0);
     const heartbeat = setInterval(() => !closed && res.write(`: hb\n\n`), HEARTBEAT_MS);
     const lifetime = setTimeout(() => {
       send("reauth", {});

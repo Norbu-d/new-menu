@@ -17,16 +17,17 @@ export const newSinkRef = () => Array.from({ length: 4 }, () => ALPHABET[randomI
  * restart forgets them, which at worst duplicates one message: acceptable for a tier that stores
  * nothing, and the staff see the same ref twice.
  */
+type SentItem = { item_id: string; qty: number };
 const TTL_MS = 15 * 60_000;
 const MAX_KEYS = 10_000;
-const recent = new Map<string, { at: number; ref: Promise<string> }>();
+const recent = new Map<string, { at: number; ref: Promise<string>; items: SentItem[] }>();
 
-function remember(key: string, ref: Promise<string>) {
+function remember(key: string, ref: Promise<string>, items: SentItem[]) {
   const now = Date.now();
   if (recent.size >= MAX_KEYS) {
     for (const [k, v] of recent) if (now - v.at > TTL_MS || recent.size >= MAX_KEYS) recent.delete(k);
   }
-  recent.set(key, { at: now, ref });
+  recent.set(key, { at: now, ref, items });
 }
 
 export function resetSinkMemory(): void {
@@ -47,14 +48,15 @@ export async function buildSinkOrder(shop: Shop, table: Table, body: CreateOrder
 }
 
 /** Validate + price server-side, forward, remember. Returns the customer-facing ref. */
-export async function forwardOrder(shop: Shop, table: Table, body: CreateOrderBody, log: FastifyBaseLogger): Promise<{ ref: string; replay: boolean }> {
+export async function forwardOrder(shop: Shop, table: Table, body: CreateOrderBody, log: FastifyBaseLogger): Promise<{ ref: string; replay: boolean; items: SentItem[] }> {
   if (!shop.sink_kind || !shop.sink_target) {
     throw new AppError("SINK_NOT_SET_UP", 503, "Online ordering is not set up yet. Please order with the staff.");
   }
   const key = `${shop.id}:${table.id}:${body.client_ref}`;
   const hit = recent.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return { ref: await hit.ref, replay: true };
+  if (hit && Date.now() - hit.at < TTL_MS) return { ref: await hit.ref, replay: true, items: hit.items };
 
+  const items = mergeLines(body.items).map((l) => ({ item_id: l.item_id, qty: l.qty }));
   const kind = shop.sink_kind;
   const target = shop.sink_target;
   const pending = (async () => {
@@ -70,9 +72,9 @@ export async function forwardOrder(shop: Shop, table: Table, body: CreateOrderBo
     }
     return order.ref;
   })();
-  remember(key, pending);
+  remember(key, pending, items);
   try {
-    return { ref: await pending, replay: false };
+    return { ref: await pending, replay: false, items };
   } catch (err) {
     recent.delete(key); // failed: a retry must really retry
     throw err;

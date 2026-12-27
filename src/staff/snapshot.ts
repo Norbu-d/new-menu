@@ -1,5 +1,5 @@
 import { withTenant } from "../db/tenant.js";
-import { totals } from "../lib/money.js";
+import { computeBill } from "../billing/compute.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
 
@@ -28,24 +28,27 @@ export async function buildSnapshot(shopId: string) {
       },
     });
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
-    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { prices_include_gst: true } });
+    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
     const open = await tx.tableSession.findMany({
       where: { status: "open" },
       orderBy: { opened_at: "asc" },
       include: {
         table: { select: { label: true } },
-        orders: { select: { status: true, items: { select: { price_snapshot: true, qty: true, gst_amount: true } } } },
+        orders: { select: { status: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
       },
     });
     const sessions = open.map((s) => {
       const live = s.orders.filter((o) => o.status !== "cancelled");
+      // The same arithmetic as the receipt, service charge and rounding included: staff collect this figure.
+      const bill = computeBill(live.flatMap((o) => o.items), shop);
       return {
         id: s.id,
         table: s.table.label,
         opened_at: s.opened_at.toISOString(),
         orders: live.length,
         in_kitchen: live.filter((o) => o.status === "pending" || o.status === "preparing").length,
-        total_so_far: totals(live.flatMap((o) => o.items), shop.prices_include_gst).total.toFixed(2),
+        total_so_far: bill.total.toFixed(2),
+        service_charge: bill.service_charge.toFixed(2),
       };
     });
     const menu = await tx.menuItem.findMany({

@@ -26,6 +26,9 @@ export const qrSvg = (url: string) => QRCode.toString(url, { type: "svg", errorC
  * speaker, not a guess (same rule as menu item names). When empty, only the English line prints.
  */
 export const QR_LABEL_DZONGKHA = "";
+/** T2 before T10: numbers inside a label sort as numbers. */
+const labelOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+export const byLabel = (a: { label: string }, b: { label: string }) => labelOrder.compare(a.label, b.label);
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
@@ -33,7 +36,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     return withTenant(shop_id, async (tx) => {
       const shop = await tx.shop.findUniqueOrThrow({ where: { id: shop_id } });
-      const tables = await tx.table.findMany({ orderBy: { label: "asc" } });
+      const tables = (await tx.table.findMany()).sort(byLabel);
       return {
         tables: tables.map((t) => ({ id: t.id, label: t.label, active: t.active, token_version: t.token_version, url: tableUrl(shop, t), short_url: shortUrl(t) })),
       };
@@ -101,7 +104,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     const { shop, tables } = await withTenant(shop_id, async (tx) => ({
       shop: await tx.shop.findUniqueOrThrow({ where: { id: shop_id } }),
-      tables: await tx.table.findMany({ where: { active: true }, orderBy: { label: "asc" } }),
+      tables: (await tx.table.findMany({ where: { active: true } })).sort(byLabel),
     }));
     const cards = await Promise.all(
       tables.map(async (t) => {

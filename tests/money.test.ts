@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { byLabel } from "../src/owner/tables.js";
 import { businessDate, businessDayStart } from "../src/lib/businessDay.js";
 import { D, formatNu, lineGst, totals } from "../src/lib/money.js";
 import { shortCodeFor } from "../src/orders/create.js";
@@ -44,5 +45,12 @@ describe("business day (Asia/Thimphu, cutoff)", () => {
 describe("short codes", () => {
   it("are sayable and roll letters every 99", () => {
     assert.deepEqual([1, 2, 99, 100, 198, 199].map(shortCodeFor), ["A1", "A2", "A99", "B1", "B99", "C1"]);
+  });
+});
+
+describe("table labels", () => {
+  it("sort the way people count: T2 before T10", () => {
+    const labels = ["T10", "T1", "Bar", "T2"].map((label) => ({ label }));
+    assert.deepEqual(labels.sort(byLabel).map((t) => t.label), ["Bar", "T1", "T2", "T10"]);
   });
 });

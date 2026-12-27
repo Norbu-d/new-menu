@@ -204,6 +204,7 @@
   var seen = {}, seenReady = false;
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
+    var strip = app.querySelector(".ad-list"), stripAt = strip ? strip.scrollLeft : 0;
     clear(app);
     if (S.tab === "menu") return renderMenu();
     if (S.tab === "bills") return renderBills();
@@ -228,6 +229,8 @@
       if (!n) el.classList.add("idle");
     });
     app.appendChild(board);
+    // The redraw makes a new "To cook" strip: keep it where the cook had scrolled it.
+    if (stripAt) app.querySelector(".ad-list").scrollLeft = stripAt;
     seenReady = true;
     alarm();
   }
@@ -452,6 +455,7 @@
       var c = h("article", { cls: "card" },
         h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), h("span", { cls: "age", text: s.orders + " order" + (s.orders === 1 ? "" : "s") })),
         h("p", { cls: "code", text: "Nu " + s.total_so_far }),
+        Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of Nu " + s.service_charge }) : null,
         busy ? h("p", { cls: "err", text: s.in_kitchen + " still in the kitchen: serve or cancel before payment." }) : null);
       var acts = h("div", { cls: "acts" });
       acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Print bill", on: { click: function () { openDoc(s.id, "pdf"); } } }));

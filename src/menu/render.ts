@@ -140,7 +140,7 @@ export const MENU_CSS = `
 .sub{display:flex;align-items:center;gap:6px;margin:3px 4px 0;font-size:.76rem;color:var(--muted)}
 .veg{width:12px;height:12px;border-radius:3px;border:1.5px solid var(--leaf);display:grid;place-items:center;flex:none}
 .veg::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--leaf)}.veg.nv{border-color:var(--red)}.veg.nv::after{background:var(--red)}
-.ft{display:flex;align-items:center;justify-content:space-between;margin:auto 4px 0;padding-top:10px;gap:6px}
+.ft{display:flex;align-items:center;justify-content:space-between;margin:auto 4px 0;padding-top:10px;gap:6px;flex-wrap:wrap}.ft .qty{margin-left:auto}
 .pr{font:800 1.02rem var(--display);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .qty{display:flex;align-items:center;gap:2px;border-radius:12px;transition:background .2s}
 .qty button{width:34px;height:34px;border-radius:11px;border:0;background:var(--ink);color:#fff;font:700 1.15rem/1 var(--display);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 14px rgba(20,20,23,.22);transition:transform .12s var(--ease),background .2s}
@@ -167,16 +167,19 @@ export const MENU_CSS = `
 #bar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:20;max-width:560px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:22px;padding:8px 8px 8px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 18px 44px rgba(20,20,23,.18);animation:up .4s var(--ease)}
 #bar small{display:block;color:var(--muted);font-size:.78rem}#bar b{font:italic 900 1.15rem var(--display);font-variant-numeric:tabular-nums}
 #scrim{position:fixed;inset:0;background:rgba(20,20,23,.45);z-index:30;animation:fade .2s ease-out}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-width:640px;margin:0 auto;background:#fff;border-radius:28px 28px 0 0;padding:10px 18px max(22px,env(safe-area-inset-bottom));max-height:86vh;overflow:auto;box-shadow:0 -14px 44px rgba(20,20,23,.25);animation:up .35s var(--ease)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-width:640px;margin:0 auto;background:#fff;border-radius:28px 28px 0 0;padding:10px 18px max(22px,env(safe-area-inset-bottom));max-height:86vh;max-height:86dvh;display:flex;flex-direction:column;box-shadow:0 -14px 44px rgba(20,20,23,.25);animation:up .35s var(--ease)}
 .grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
-.sh{display:flex;justify-content:space-between;align-items:center}.sh h2{margin:0;font:italic 900 1.35rem var(--display)}
+.grab,.sh{flex:none}.sh{display:flex;justify-content:space-between;align-items:center}.sh h2{margin:0;font:italic 900 1.35rem var(--display)}
 .close{width:38px;height:38px;border-radius:12px;border:0;background:var(--soft);font-size:1.25rem;cursor:pointer;color:var(--ink)}
-#lines{list-style:none;padding:0;margin:12px 0 0}#lines li{padding:12px 0;border-bottom:1px solid var(--line)}
+#lines{list-style:none;padding:0 18px;margin:12px -18px 0;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.sf{flex:none;position:relative;margin:0 -18px;padding:0 18px;background:#fff;box-shadow:0 -10px 18px -12px rgba(20,20,23,.22)}.sf .fine{margin:0 0 10px}
+@media(max-height:480px){.sf .fine{display:none}}
+#lines li{padding:12px 0;border-bottom:1px solid var(--line)}
 .ln{display:flex;justify-content:space-between;align-items:center;gap:10px}.ln b{font-weight:700}
 #lines input{width:100%;margin-top:8px;padding:11px 14px;border:1px solid transparent;border-radius:12px;font:inherit;font-size:.9rem;background:var(--soft);outline:none;transition:border-color .2s,background .2s}
 #lines input:focus{border-color:var(--red);background:#fff}
-.stot{display:flex;justify-content:space-between;font:italic 900 1.2rem var(--display);padding:14px 0 4px}
-#err{color:var(--red);min-height:1.2em;font-weight:600}#send{width:100%;padding:16px;font-size:1.05rem}
+.stot{display:flex;justify-content:space-between;font:italic 900 1.2rem var(--display);padding:12px 0 6px}
+#err{color:var(--red);font-weight:600;margin:0 0 8px}#err:empty{display:none}#send{width:100%;padding:16px;font-size:1.05rem}
 body.lock{overflow:hidden}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
@@ -271,8 +274,8 @@ export function renderMenu(a: {
   const ordering = canOrder
     ? `<div id="scrim" hidden></div><section id="review" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rv-h">
 <div class="grab"></div><div class="sh"><h2 id="rv-h">Your order</h2><button type="button" class="close" id="close" aria-label="Close">&times;</button></div>
-<ul id="lines"></ul><div class="stot"><span>Total</span><span id="sheet-t"></span></div><p id="err" role="alert"></p>
-${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff as a message.</p>` : `<p class="fine">You pay at the end. Your order appears on this page as the kitchen works on it.</p>`}<button id="send" class="btn" type="button">Send order to kitchen</button></section>
+<ul id="lines"></ul><div class="sf"><div class="stot"><span>Total</span><span id="sheet-t"></span></div><p id="err" role="alert"></p>
+${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff as a message.</p>` : `<p class="fine">You pay at the end. Your order appears on this page as the kitchen works on it.</p>`}<button id="send" class="btn" type="button">Send order to kitchen</button></div></section>
 <div id="bar" hidden><div><small id="bar-n"></small><b id="bar-t"></b></div><button id="go" class="btn" type="button">View order</button></div>
 <script nonce="${a.nonce}">${CART_SCRIPT}</script>`
     : "";

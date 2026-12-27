@@ -48,13 +48,24 @@ if(vg)vg.addEventListener('click',function(){veg=!veg;vg.setAttribute('aria-pres
 function uuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();var a=new Uint8Array(16);crypto.getRandomValues(a);
  a[6]=a[6]&15|64;a[8]=a[8]&63|128;var h=Array.prototype.map.call(a,function(x){return(x+256).toString(16).slice(1)}).join('');
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
-$('#send').addEventListener('click',function(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
+function drop(){[K,R,N].forEach(function(k){sessionStorage.removeItem(k)})}
+/* The ref stays with the cart until the server says the order is in, even if the guest changes the
+   cart after a lost reply. The server answers with what that order holds; dishes added since then go
+   out as a second order, so nothing is sent twice and nothing is left behind. */
+function send(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
  var ref=sessionStorage.getItem(R);if(!ref){ref=uuid();sessionStorage.setItem(R,ref)}
  var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};
  function done(){btn.disabled=false;btn.textContent='Send order to kitchen'}
  fetch(location.pathname+'/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
  .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
- .then(function(x){if(x.r.ok){[K,R,N].forEach(function(k){sessionStorage.removeItem(k)});location.href=x.j.status_url;return}
-  if(x.r.status<500)sessionStorage.removeItem(R);err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done()})
- .catch(function(){err.textContent='No connection. Tap send again: the order will not be sent twice.';done()})});
+ .then(function(x){if(!x.r.ok){err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}
+  var had={},left={},less=false;(x.j.items||body.items).forEach(function(i){had[i.item_id]=(had[i.item_id]||0)+i.qty});
+  Object.keys(had).forEach(function(id){if((cart[id]||0)<had[id])less=true});
+  Object.keys(cart).forEach(function(id){var d=cart[id]-(had[id]||0);if(d>0)left[id]=d});
+  if(!Object.keys(left).length){drop();location.href=x.j.status_url;return}
+  sessionStorage.removeItem(R);cart=left;save();
+  if(!less){send();return}
+  err.textContent='Your first order already reached the staff'+(x.j.short_code?' (#'+x.j.short_code+')':'')+'. Ask them to change it. The dishes left here are extra: tap send to add them.';done()})
+ .catch(function(){err.textContent='No connection. Tap send again: the order will not be sent twice.';done()})}
+$('#send').addEventListener('click',send);
 draw()})();`;

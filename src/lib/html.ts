@@ -19,6 +19,9 @@ export function jsonForScript(v: unknown): string {
 export const newNonce = (): string => randomBytes(16).toString("base64");
 
 /**
+ * `refreshSeconds` reloads the page only for guests without JavaScript; pages that use it bring their own
+ * script, because a reload with no connection would replace the page with the browser's error page.
+ *
  * Shared page shell for customer pages: system fonts, inline CSS, no external requests (D-12).
  * The table token is in the URL path, so no-referrer keeps it from leaking to other sites.
  */
@@ -26,7 +29,7 @@ export function sendPage(
   reply: FastifyReply,
   p: { title: string; css: string; body: string; nonce: string; status?: number; refreshSeconds?: number },
 ): FastifyReply {
-  const refresh = p.refreshSeconds ? `<meta http-equiv="refresh" content="${p.refreshSeconds}">` : "";
+  const refresh = p.refreshSeconds ? `<noscript><meta http-equiv="refresh" content="${p.refreshSeconds}"></noscript>` : "";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#FFFFFF">${refresh}
 <title>${esc(p.title)}</title><style>${BASE_CSS}${p.css}</style></head><body>${p.body}</body></html>`;

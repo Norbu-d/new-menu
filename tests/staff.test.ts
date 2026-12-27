@@ -7,6 +7,7 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildServer } from "../src/server.js";
 import { prisma } from "../src/db/client.js";
 import { resetRateLimits } from "../src/lib/ratelimit.js";
+import { publish } from "../src/events/bus.js";
 import { addItem, addTable, createShop, dropShop, ownerDb, type Fixture } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -223,6 +224,19 @@ describe("SSE live board", () => {
     assert.equal(s.status, 200);
     const id = await placeOrder();
     await s.until(() => s.events.filter((e) => e.event === "snapshot").some((e) => (e.data as { orders: { id: string }[] }).orders.some((o) => o.id === id)));
+    s.close();
+  });
+
+  it("a change while the first snapshot is being built is sent right after it", async () => {
+    let s!: ReturnType<typeof openStream>;
+    const tk = await ticket();
+    await ownerDb.$transaction(async (tx) => {
+      await tx.$executeRaw`LOCK TABLE menu_items IN ACCESS EXCLUSIVE MODE`; // holds the snapshot's last query
+      s = openStream(tk);
+      await new Promise((r) => setTimeout(r, 400));
+      publish(S.shopId, { type: "order.created", order_id: randomUUID(), short_code: "A1", table_label: "T1" });
+    });
+    await s.until(() => s.events.filter((e) => e.event === "snapshot").length >= 2);
     s.close();
   });
 
