@@ -13,8 +13,8 @@
 ## CURRENT STATE
 - **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
 - **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 191 tests green, every page opened and every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
-- **On this branch (`pickup-mode`, local only):** phases 13 and 14, pickup orders switched only by the super admin, and a stronger admin login, on top of the waiting release. 213 tests green. Nidup tried the pickup demo and likes it; waiting for a go on when to merge.
-- **NEXT ACTION:** go live, only after Nidup says so: dump the live database, merge `phases-9-to-12` into `rebuild-qr-ordering` and push when no guests are ordering (three migrations run by themselves), check `/health`, then Nidup makes the admin login.
+- **On this branch (`release-all`, local only):** everything for the next release in one place: phases 11 to 14 and the new look. 214 tests green, database update rehearsed. Pickup is off for every restaurant until the super admin turns it on. Steps, migrations and checks: `docs/release-2026-12-29.md`.
+- **NEXT ACTION:** go live, only after Nidup has bought the hosting and named a quiet time: follow `docs/release-2026-12-29.md`.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.
   - Phase 9: Nidup chose paid Render and Neon and plans to buy them on 29 December 2026 (not bought yet). Nidup also has to choose the off-site backup place, key and GitHub secrets.
@@ -41,10 +41,10 @@
 | 8 | Lite tiers (menu-only + messenger) | DONE | `docs/phases/phase-8-lite-tiers.md` | `src/sink/*` |
 | 9 | Reliable hosting & database backups | IN PROGRESS (Nidup) | `docs/phases/phase-9-reliable-hosting.md` | `render.yaml`, `ops/backup-neon.sh`, `ops/restore-test.sh` |
 | 10 | Pilot in one restaurant (phone, tablet, printer) | READY TO START (Nidup) | `docs/phases/phase-10-pilot.md` | `docs/pilot-checklist.md`, `docs/onboarding.md` |
-| 11 | Super admin page | BUILT, not live | `docs/phases/phase-11-super-admin.md` | `src/admin/*`, `public/admin/*` |
-| 12 | Counter sales & stock | BUILT, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
-| 13 | Pickup orders (no waiter) | BUILT on `pickup-mode`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
-| 14 | Admin switches and stronger login | BUILT on `pickup-mode`, not live | `docs/phases/phase-14-admin-security.md` | `src/admin/*`, `public/admin/*` |
+| 11 | Super admin page | BUILT on `release-all`, not live | `docs/phases/phase-11-super-admin.md` | `src/admin/*`, `public/admin/*` |
+| 12 | Counter sales & stock | BUILT on `release-all`, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
+| 13 | Pickup orders (no waiter) | BUILT on `release-all`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
+| 14 | Admin switches and stronger login | BUILT on `release-all`, not live | `docs/phases/phase-14-admin-security.md` | `src/admin/*`, `public/admin/*` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

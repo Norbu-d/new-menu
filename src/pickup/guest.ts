@@ -11,6 +11,7 @@ import { limitView, RateLimiter } from "../lib/ratelimit.js";
 import { brandingOf } from "../media/images.js";
 import { ensureCustomerId, findShopBySlug, readCustomerId } from "../menu/context.js";
 import { cartScript } from "../menu/cartScript.js";
+import { bestSellers } from "../menu/public.js";
 import { MENU_CSS, renderMenu } from "../menu/render.js";
 import { shopIdForPublicId, STATUS_SCRIPT, TRACK_CSS } from "../orders/status.js";
 import { returnStock } from "../orders/stock.js";
@@ -64,6 +65,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     const data = await withTenant(shop.id, async (tx) => ({
       items: await tx.menuItem.findMany({ where: { deleted_at: null }, orderBy: [{ sort_order: "asc" }, { name: "asc" }] }),
       branding: await brandingOf(tx, shop.slug),
+      best: await bestSellers(tx, shop.id),
       mine: await tx.pickupOrder.findMany({
         where: { customer_id: customerId, order: { status: { in: ["pending", "preparing"] } } },
         include: { order: { select: { public_id: true, short_code: true, status: true, call: true } } },
@@ -74,7 +76,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
       .join("");
     const nonce = newNonce();
     const page = renderMenu({
-      shop, table: { label: "" }, items: data.items, bill: null, branding: data.branding, nonce,
+      shop, table: { label: "" }, items: data.items, best: data.best, bill: null, branding: data.branding, nonce,
       pickup: {
         title: `${shop.name}, pickup`,
         heading: `Order &amp; <em>pick up</em>`,

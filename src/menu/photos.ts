@@ -7,11 +7,12 @@ import { esc, newNonce, sendPage } from "../lib/html.js";
  * with the app and served from our own origin (the menu CSP allows img-src 'self' only, D-12), so a
  * customer's phone never fetches from a third party. Every photo is freely licensed; public/dishes/
  * credits.json records author, licence and source, and /credits shows them (attribution licences
- * require it). A dish with no match keeps its typographic tile.
+ * require it). Guests get the .webp copy (400x300, about 15 KB, made from the .jpg with sharp); the
+ * .jpg is the original, still used by the landing page. A dish with no match keeps its typographic tile.
  */
 const DIR = new URL("../../public/dishes/", import.meta.url);
 
-export type PhotoCredit = { file: string; dish: string; title: string; author: string; license: string; licenseUrl: string; page: string };
+export type PhotoCredit = { file: string; dish: string; title: string; author: string; license: string; licenseUrl: string; page: string; color?: string };
 
 const credits: PhotoCredit[] = existsSync(new URL("credits.json", DIR))
   ? (JSON.parse(readFileSync(new URL("credits.json", DIR), "utf8")) as PhotoCredit[])
@@ -67,17 +68,21 @@ const available = new Set(credits.map((c) => c.file.replace(/\.jpg$/, "")));
 /** URL of the photo for a dish name, or null when there is none. */
 export function dishPhoto(name: string): string | null {
   const hit = MATCH.find(([re]) => re.test(name));
-  return hit && available.has(hit[1]) ? `/img/dish/${hit[1]}.jpg` : null;
+  return hit && available.has(hit[1]) ? `/img/dish/${hit[1]}.webp` : null;
 }
+
+const colors = new Map(credits.map((c) => [`/img/dish/${c.file.replace(/\.jpg$/, ".webp")}`, c.color]));
+/** The photo's average colour, shown in its place until it arrives. */
+export const photoColor = (url: string): string | undefined => colors.get(url);
 
 export async function photoRoutes(app: FastifyInstance): Promise<void> {
   // A fixed allow-list read at startup: no path from the request ever reaches the filesystem.
-  const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => /^[a-z0-9-]+\.jpg$/.test(f)) : [];
+  const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => /^[a-z0-9-]+\.(jpg|webp)$/.test(f)) : [];
   for (const f of files) {
     const body = readFileSync(new URL(f, DIR));
     app.get(`/img/dish/${f}`, async (_req, reply) =>
       reply
-        .header("content-type", "image/jpeg")
+        .header("content-type", f.endsWith(".webp") ? "image/webp" : "image/jpeg")
         .header("cache-control", "public, max-age=604800")
         .header("x-content-type-options", "nosniff")
         .send(body),
@@ -88,7 +93,7 @@ export async function photoRoutes(app: FastifyInstance): Promise<void> {
     const rows = credits
       .map(
         (c) =>
-          `<li><img src="/img/dish/${esc(c.file)}" alt="" width="72" height="54" loading="lazy"><div><b>${esc(c.dish)}</b><span>${esc(c.author || "Unknown author")}, <a href="${esc(c.licenseUrl || c.page)}" rel="noopener">${esc(c.license)}</a>. <a href="${esc(c.page)}" rel="noopener">Source</a></span></div></li>`,
+          `<li><img src="/img/dish/${esc(c.file.replace(/\.jpg$/, ".webp"))}" alt="" width="72" height="54" loading="lazy"><div><b>${esc(c.dish)}</b><span>${esc(c.author || "Unknown author")}, <a href="${esc(c.licenseUrl || c.page)}" rel="noopener">${esc(c.license)}</a>. <a href="${esc(c.page)}" rel="noopener">Source</a></span></div></li>`,
       )
       .join("");
     return sendPage(reply, {

@@ -71,10 +71,10 @@ window.PickupBoard = function (k) {
   }
 
   function card(o) {
-    var m = k.ageMin(o), ready = readyAt(o), wait = waitsForPayment(o);
+    var ready = readyAt(o), wait = waitsForPayment(o);
     var el = h("article", { cls: "card pk " + o.status + (k.fresh(o.id + ":" + o.status + (ready ? "r" : "")) ? " fresh" : "") },
       h("div", { cls: "head" }, h("span", { cls: "kind", text: "Pickup" }), h("span", { cls: "oid", text: "#" + o.short_code }),
-        h("span", { cls: "meta" }, h("span", { cls: "age" + (m >= 15 ? " late" : m >= 10 ? " slow" : ""), text: k.ageText(o) })),
+        h("span", { cls: "multi", hidden: "" }), h("span", { cls: "meta" }, h("span", { cls: "age" })), // app.js fills in the age
         h("span", { cls: "tbl", text: o.name })));
     var ul = h("ul", { cls: "items" });
     o.items.slice().sort(function (a, b) { return (a.drink ? 1 : 0) - (b.drink ? 1 : 0); }).forEach(function (i) {
@@ -104,5 +104,5 @@ window.PickupBoard = function (k) {
     acts.appendChild(btn(o, "again", "Call again", function () { callAgain(o); }));
   }
 
-  return { card: card, tableActs: tableActs, readyAt: readyAt, waitsForPayment: waitsForPayment, did: did };
+  return { card: card, isBusy: function (o) { return !!busy[o.id]; }, tableActs: tableActs, readyAt: readyAt, waitsForPayment: waitsForPayment, did: did };
 };

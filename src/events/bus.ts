@@ -19,7 +19,12 @@ emitter.setMaxListeners(0); // one listener per connected staff screen
 
 const channel = (shopId: string) => `shop:${shopId}`;
 
+/** Counts a shop's changes, so a board snapshot read before a change is never passed off as current. */
+const versions = new Map<string, number>();
+export const shopVersion = (shopId: string): number => versions.get(shopId) ?? 0;
+
 export function publish(shopId: string, event: ShopEvent): void {
+  versions.set(shopId, shopVersion(shopId) + 1);
   emitter.emit(channel(shopId), event);
 }
 

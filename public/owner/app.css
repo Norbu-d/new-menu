@@ -2,7 +2,7 @@
    Heavy italic display type carries the energy; everything else stays quiet and roomy. */
 :root{
   --red:#E5252A;--red-d:#C41C21;--red-soft:#FDECEC;
-  --ink:#141417;--ink2:#3A3A42;--muted:#8B8B94;--line:#EDEDF0;--soft:#F5F5F7;--bg:#F7F7F9;--card:#fff;
+  --ink:#141417;--ink2:#3A3A42;--muted:#6B6B75;--line:#EDEDF0;--soft:#F5F5F7;--bg:#F7F7F9;--card:#fff;
   --slab:linear-gradient(135deg,#1B1B21,#2B2B33);
   --ok:#15803D;--okbg:#ECF7EF;--bad:#D62027;--badbg:#FDECEC;--warn:#B45309;--warnbg:#FFF3E3;
   --r-xl:26px;--r-lg:20px;--r:16px;--r-sm:12px;
@@ -28,7 +28,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 /* ---------- login ---------- */
 .login{min-height:100vh;display:grid;grid-template-columns:1.15fr minmax(360px,480px);background:#fff}
 .login-art{margin:14px;border-radius:var(--r-xl);background:radial-gradient(90% 90% at 100% 0,#47171A 0,transparent 60%),var(--slab);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:flex-end;gap:28px;position:relative;overflow:hidden}
-.login-art::before{content:"";position:absolute;width:460px;height:460px;border-radius:50%;right:-140px;top:-160px;background:radial-gradient(circle,rgba(229,37,42,.55),transparent 65%);animation:drift 14s ease-in-out infinite alternate}
+.login-art::before{content:"";position:absolute;width:460px;height:460px;border-radius:50%;right:-140px;top:-160px;background:radial-gradient(circle,rgba(229,37,42,.55),transparent 65%)}
 .big-mark{width:60px;height:60px;border-radius:18px;position:absolute;top:48px;left:56px}
 .big-mark svg{width:30px;height:30px}
 .art-line{font:italic 900 clamp(2.2rem,4vw,3.6rem)/.98 var(--display);margin:0;max-width:13ch;letter-spacing:-.03em;text-transform:uppercase;position:relative}
@@ -38,7 +38,6 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 .login-form{display:flex;flex-direction:column;justify-content:center;padding:56px 48px;animation:rise .6s var(--ease) both}
 .login-form h1{font:italic 900 2rem/1.1 var(--display);margin:0 0 6px;letter-spacing:-.025em}
 .login-form label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.88rem;margin-top:18px;color:var(--ink2)}
-@keyframes drift{to{transform:translate(-50px,40px) scale(1.12)}}
 @media(max-width:860px){
   .login{grid-template-columns:1fr;align-content:start}
   .login-art{padding:96px 24px 26px;margin:10px}.big-mark{top:24px;left:24px;width:50px;height:50px}.art-list{display:none}.art-line{font-size:2rem}
@@ -74,15 +73,12 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:italic 900 1.05rem var(--display);color:#fff;background:var(--ink)}
 .top-out{display:none;width:auto}
 #app{padding:12px 32px 48px;max-width:1200px}
-#app > p.muted:only-child{animation:pulse 1.2s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.4}}
+.skel{display:grid;gap:16px;animation:pulse 1.2s ease-in-out infinite}
+.skel i{display:block;height:110px;border-radius:var(--r-lg);background:#EBEBEF}.skel i:first-child{height:180px}
+@keyframes pulse{50%{opacity:.5}}
 
-/* page entrance: one staggered rise when a view opens */
-#app.enter > *,#app.enter > .grid > *{animation:rise .5s var(--ease) both}
-#app.enter > :nth-child(2),#app.enter > .grid > :nth-child(2){animation-delay:.06s}
-#app.enter > :nth-child(3),#app.enter > .grid > :nth-child(3){animation-delay:.12s}
-#app.enter > :nth-child(4),#app.enter > .grid > :nth-child(4){animation-delay:.18s}
-#app.enter > :nth-child(n+5),#app.enter > .grid > :nth-child(n+5){animation-delay:.24s}
+/* a view opens with one quick fade: the figures are readable straight away */
+#app.enter{animation:fade .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 
 /* icon rail on tablets */
@@ -104,7 +100,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
   .topbar h1{font-size:1.7rem}.date-pill,.avatar{display:none}
   .top-out{display:flex;width:44px;height:44px;justify-content:center;align-items:center;border-radius:14px;background:#fff;border:1px solid var(--line);padding:0}
   #app{padding:8px 14px 110px}
-  #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 8px max(8px,env(safe-area-inset-bottom));justify-content:space-between}
+  #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);padding:8px 8px max(8px,env(safe-area-inset-bottom));justify-content:space-between}
   #tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;color:var(--muted);font-size:.72rem;font-weight:600;transition:color .2s}
   #tabbar button svg{width:40px;height:30px;padding:5px 10px;border-radius:999px;transition:background .25s var(--ease)}
   #tabbar button.on{color:var(--red)}
@@ -126,8 +122,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 .card-h h2{margin:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:16px}
 .grid > .card{margin:0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;min-width:0;transition:transform .3s var(--ease),box-shadow .3s}
-.stat:hover{transform:translateY(-4px);box-shadow:var(--shadow-up)}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;min-width:0}
 .chip{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;margin-bottom:12px}
 .chip.indigo{background:var(--red-soft);color:var(--red)}.chip.green{background:var(--okbg);color:var(--ok)}.chip.amber{background:var(--warnbg);color:var(--warn)}.chip.rose{background:var(--badbg);color:var(--bad)}.chip.sky{background:var(--soft);color:var(--ink)}
 .stat .lbl{color:var(--muted);font-weight:600;font-size:.85rem}
@@ -138,7 +133,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 
 /* the one bold thing: today's variance on a near-black slab with a red glow, like a campaign banner */
 .hero{background:radial-gradient(70% 120% at 100% 0,#4A1619 0,transparent 60%),var(--slab);color:#fff;border-radius:var(--r-xl);padding:28px 30px;margin-bottom:16px;position:relative;overflow:hidden;box-shadow:0 22px 48px rgba(20,20,23,.22)}
-.hero::after{content:"";position:absolute;right:-90px;top:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(229,37,42,.5),transparent 65%);animation:drift 12s ease-in-out infinite alternate;pointer-events:none}
+.hero::after{content:"";position:absolute;right:-90px;top:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(229,37,42,.5),transparent 65%);pointer-events:none}
 .hero .lbl{color:rgba(255,255,255,.7);font-weight:600}
 .hero .fig{font:italic 900 clamp(2.6rem,6vw,4rem)/1 var(--display);letter-spacing:-.04em;margin:8px 0 10px;font-variant-numeric:tabular-nums;text-transform:uppercase}
 .hero.is-bad .fig{color:#FF5A5F}.hero.is-ok .fig{color:#fff}
@@ -188,7 +183,7 @@ td.n,th.n{text-align:right}
 
 /* charts: bars rise into place once */
 .bars{display:flex;align-items:flex-end;gap:6px;height:190px;padding:8px 0 0;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0 47px,#F2F2F5 47px 48px)}
-.bars .b{flex:1;min-width:6px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#FF5A5F,var(--red));transform-origin:bottom;animation:grow .8s var(--ease) both;animation-delay:calc(var(--i,0) * 18ms);transition:filter .2s}
+.bars .b{flex:1;min-width:6px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#FF5A5F,var(--red));transform-origin:bottom;animation:grow .35s var(--ease) both;transition:filter .2s}
 .bars .b:hover{filter:brightness(.9)}
 .bars .b.zero{background:#E6E6EA;height:3px;animation:none}
 @keyframes grow{from{transform:scaleY(0)}}
@@ -207,6 +202,12 @@ td.n,th.n{text-align:right}
 .qr-card.off{opacity:.55}
 
 /* menu */
+.adder summary{display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none;margin:-6px 0;padding:6px 0}
+.adder summary::-webkit-details-marker{display:none}
+.adder summary b{display:block;font:italic 900 1.15rem/1.25 var(--display);letter-spacing:-.015em}
+.plus{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--red);color:#fff;font:700 1.5rem/1 var(--display);transition:transform .2s var(--ease)}
+.adder[open] .plus{transform:rotate(45deg)}.adder[open] summary{margin-bottom:14px}
+.find-dish{width:240px;max-width:100%}
 .dish{display:flex;flex-direction:column;gap:2px}.dish small{color:var(--muted)}
 .price-in{width:110px}.dz-in{width:160px}
 
@@ -242,10 +243,15 @@ td.n,th.n{text-align:right}
   .stack td{padding:0;border:0;background:none!important}
   .stack td.n{margin-left:auto;font-weight:700}
   .stack td.wide{flex:1 1 100%;color:var(--ink2);font-size:.88rem}
-  .menu-t tr{display:grid;grid-template-columns:1fr auto;gap:10px}
-  .menu-t td:nth-child(1){grid-column:1}.menu-t td:nth-child(4){grid-column:2;grid-row:1}
-  .menu-t td:nth-child(2){grid-column:1}.menu-t td:nth-child(5){grid-column:2;grid-row:2}
-  .menu-t td:nth-child(3){grid-column:1/-1}
+  /* photo beside the dish, then price and on/off, then the Dzongkha name and Remove */
+  .menu-t tr{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px 12px}
+  .menu-t tr[hidden]{display:none}
+  .menu-t td:nth-child(1){grid-area:1/2/2/4}.menu-t td:nth-child(2){grid-area:1/1;align-self:start}
+  .menu-t td:nth-child(3){grid-area:2/1/3/3;display:flex;align-items:center;gap:10px}.menu-t td:nth-child(3)::before{content:"Nu";font-weight:700}
+  .menu-t td:nth-child(5){grid-area:2/3;justify-self:end}
+  .menu-t td:nth-child(4){grid-area:3/1/4/3}.menu-t td:nth-child(6){grid-area:3/3}
+  .menu-t .ph-cell{flex-direction:column}
+  .find-dish{width:100%}
   .menu-t .price-in,.menu-t .dz-in{width:100%}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

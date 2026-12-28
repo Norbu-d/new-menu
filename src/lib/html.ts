@@ -47,7 +47,7 @@ export function sendPage(
     .send(html);
 }
 
-const BASE_CSS = `:root{--red:#E5252A;--red-d:#C41C21;--red-soft:#FDECEC;--ink:#141417;--ink2:#3A3A42;--muted:#8B8B94;--line:#EDEDF0;--soft:#F5F5F7;--leaf:#16A34A;--ease:cubic-bezier(.2,.8,.2,1);
+const BASE_CSS = `:root{--red:#E5252A;--red-d:#C41C21;--red-soft:#FDECEC;--ink:#141417;--ink2:#3A3A42;--muted:#6B6B75;--line:#EDEDF0;--soft:#F5F5F7;--leaf:#16A34A;--ease:cubic-bezier(.2,.8,.2,1);
 --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--display:"Segoe UI Variable Display","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;color-scheme:light}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;min-height:100vh;font:16px/1.45 var(--font);color:var(--ink);background:#fff;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}

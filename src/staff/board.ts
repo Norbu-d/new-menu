@@ -7,7 +7,7 @@ import { AppError, forbidden, notFound } from "../lib/errors.js";
 import { returnStock } from "../orders/stock.js";
 import { refuseOnTableBoard, voidIfEmpty } from "../pickup/orders.js";
 import { TransitionBody, TransitionParams } from "./schemas.js";
-import { buildSnapshot } from "./snapshot.js";
+import { sharedSnapshot } from "./snapshot.js";
 
 /**
  * Fulfillment state machine. Settlement is NOT here (D-04).
@@ -27,7 +27,7 @@ type Outcome =
   | { kind: "stale"; current: OrderStatus };
 
 export async function boardRoutes(app: FastifyInstance): Promise<void> {
-  app.get("/staff/snapshot", { preHandler: requireStaffEvenPaused }, async (req) => buildSnapshot(authOf(req).shop_id));
+  app.get("/staff/snapshot", { preHandler: requireStaffEvenPaused }, async (req) => sharedSnapshot(authOf(req).shop_id));
 
   app.post("/staff/orders/:id/transition", { preHandler: requireStaffEvenPaused }, async (req, reply) => {
     const auth = authOf(req);
@@ -97,6 +97,6 @@ export async function boardRoutes(app: FastifyInstance): Promise<void> {
       const level = body.to === "cancelled" && body.from !== "pending" ? "warn" : "info";
       req.log[level]({ order_id: id, from: body.from, to: body.to, device_id: auth.device_id }, "order transition");
     }
-    return { order_id: id, status: out.status, replay: out.replay };
+    return { order_id: id, status: out.status, replay: out.replay, saved_at: new Date().toISOString() }; // server clock, to compare with a snapshot's server_time
   });
 }

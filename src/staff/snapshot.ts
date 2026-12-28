@@ -1,6 +1,7 @@
 import { withTenant } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
 import { pickupBoard } from "../pickup/board.js";
+import { shopVersion } from "../events/bus.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
 
@@ -12,6 +13,7 @@ export const DRINK_SECTION = /\b(drinks?|beverages?|juices?|teas?|coffees?|bar|s
  * change (D-05: snapshots, not deltas), and by the 10 s polling fallback.
  */
 export async function buildSnapshot(shopId: string) {
+  const asOf = new Date().toISOString(); // before the reads: the board uses it to tell which changes this cannot hold yet
   return withTenant(shopId, async (tx) => {
     const since = new Date(Date.now() - RECENT_MS);
     const orders = await tx.order.findMany({
@@ -60,7 +62,7 @@ export async function buildSnapshot(shopId: string) {
     });
     const pickup = await pickupBoard(tx, shopId); // null unless the shop has pickup orders (D-33)
     return {
-      server_time: new Date().toISOString(),
+      server_time: asOf,
       paused: shop.status === "suspended",
       orders: orders.map((o) => ({
         id: o.id,
@@ -79,3 +81,20 @@ export async function buildSnapshot(shopId: string) {
   });
 }
 export type Snapshot = Awaited<ReturnType<typeof buildSnapshot>>;
+
+const building = new Map<string, { version: number; snap: Promise<Snapshot> }>();
+
+/**
+ * One read for all of a shop's screens: after a change every open tablet wants the same snapshot at the
+ * same moment. A read already under way is shared only if nothing has changed since it began.
+ */
+export function sharedSnapshot(shopId: string): Promise<Snapshot> {
+  const version = shopVersion(shopId);
+  const now = building.get(shopId);
+  if (now?.version === version) return now.snap;
+  const entry = { version, snap: buildSnapshot(shopId) };
+  building.set(shopId, entry);
+  const done = () => { if (building.get(shopId) === entry) building.delete(shopId); };
+  entry.snap.then(done, done);
+  return entry.snap;
+}

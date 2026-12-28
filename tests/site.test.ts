@@ -38,6 +38,20 @@ describe("landing page", () => {
   });
 });
 
+describe("opening a page again", () => {
+  it("answers an unchanged file with an empty 304, and a changed one in full", async () => {
+    for (const url of ["/", "/staff/app.js", "/owner/app.css", "/admin/app.js"]) {
+      const first = await app.inject({ method: "GET", url });
+      const etag = String(first.headers.etag);
+      assert.match(etag, /^W\/"[\w-]{22}"$/);
+      const again = await app.inject({ method: "GET", url, headers: { "if-none-match": etag } });
+      assert.equal(again.statusCode, 304);
+      assert.equal(again.body, "");
+      assert.equal((await app.inject({ method: "GET", url, headers: { "if-none-match": 'W/"old"' } })).statusCode, 200);
+    }
+  });
+});
+
 describe("health checks", () => {
   it("answers /health/live without a database query, so Render's checks let the database sleep", async () => {
     const seen: string[] = [];

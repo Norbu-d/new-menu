@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db/client.js";
-import { withTenant } from "../db/tenant.js";
+import { withTenant, type Tx } from "../db/tenant.js";
 import { brandingOf } from "../media/images.js";
 import { errorPage, newNonce, sendPage } from "../lib/html.js";
 import { limitView } from "../lib/ratelimit.js";
@@ -10,6 +10,30 @@ import { renderMenu } from "./render.js";
 import { MenuParams } from "./schemas.js";
 import { pickupSettings } from "../pickup/orders.js";
 import { watchScript } from "../pickup/ring.js";
+
+const DAY = 86_400_000;
+const BEST_MS = 10 * 60_000;
+const bestCache = new Map<string, { at: number; ids: string[] }>();
+
+/**
+ * The three dishes served most in the last 30 days, once a dish has sold a few. Adding up a month of
+ * orders was most of the work of opening a busy shop's menu, and the answer barely moves within a
+ * day, so each shop's is kept for ten minutes.
+ */
+export async function bestSellers(tx: Tx, shopId: string): Promise<string[]> {
+  const kept = bestCache.get(shopId);
+  if (kept && Date.now() - kept.at < BEST_MS) return kept.ids;
+  const top = await tx.orderItem.groupBy({
+    by: ["item_id"],
+    where: { order: { status: "served", created_at: { gte: new Date(Date.now() - 30 * DAY) } } },
+    _sum: { qty: true },
+    orderBy: { _sum: { qty: "desc" } },
+    take: 3,
+  });
+  const ids = top.filter((t) => (t._sum.qty ?? 0) >= 3).map((t) => t.item_id);
+  bestCache.set(shopId, { at: Date.now(), ids });
+  return ids;
+}
 
 /**
  * GET /m/:slug/t/:token: the page a table's QR code opens. No login.
@@ -54,20 +78,8 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       // Only the full tier stores orders, so only it has a running bill to show.
       const open = shop.tier === "full" ? await tx.tableSession.findFirst({ where: { table_id: table.id, status: "open" } }) : null;
       const bill = open ? await loadSessionView(tx, open.id, shop.prices_include_gst) : null;
-      // Badges from real data only. Best seller: the three dishes served most in the last 30 days
-      // (full tier only, it is the one that stores orders), and only once a dish has sold a few.
-      const DAY = 86_400_000;
-      const top =
-        shop.tier === "full"
-          ? await tx.orderItem.groupBy({
-              by: ["item_id"],
-              where: { order: { status: "served", created_at: { gte: new Date(Date.now() - 30 * DAY) } } },
-              _sum: { qty: true },
-              orderBy: { _sum: { qty: "desc" } },
-              take: 3,
-            })
-          : [];
-      const best = top.filter((t) => (t._sum.qty ?? 0) >= 3).map((t) => t.item_id);
+      // Badges from real data only (full tier only for best sellers: it is the one that stores orders).
+      const best = shop.tier === "full" ? await bestSellers(tx, shop.id) : [];
       // New: added in the last 14 days to a menu that is itself over a month old. On a brand-new
       // shop every dish is recent, and calling all of them "New" would say nothing.
       const oldest = items.reduce((m, i) => Math.min(m, i.created_at.getTime()), Date.now());

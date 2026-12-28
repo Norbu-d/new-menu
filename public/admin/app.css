@@ -26,6 +26,7 @@
 .adm-form .full{grid-column:1/-1}
 .adm-login input,.adm-form input:not([type=checkbox]),.adm-form select,.find,.dlg select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:44px}
 .find{margin-bottom:16px}
+@media(max-width:560px){.shop-f{grid-template-columns:repeat(2,minmax(0,1fr))}.shop-f > :first-child{grid-column:1/-1}.adm-top nav{width:100%}.adm-top nav .btn{flex:1 1 40%}}
 .log td{vertical-align:top}
 .dlg select{margin-top:14px}
 #news{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--soft);font-size:.92rem}
