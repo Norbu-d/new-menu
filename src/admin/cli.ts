@@ -3,13 +3,17 @@
  *
  *   npm run new-admin -- --email you@example.bt           first time
  *   npm run new-admin -- --email you@example.bt --reset   lost the password or the phone: new both, signs out
+ *   Add --live for the live app: it asks for the database address, so the live address never has to be
+ *   put in .env, where the next `npm test` would run against real restaurants.
  *
- * Needs DIRECT_DATABASE_URL (the owner role) and prints the password and the authenticator QR once.
+ * Without --live it uses DIRECT_DATABASE_URL (the owner role). It prints the password and the authenticator QR once.
  * Deliberately not on the web: there is no sign-up page and no "forgot password" for this login.
  */
 import { PrismaClient } from "@prisma/client";
 import QRCode from "qrcode";
 import { randomInt } from "node:crypto";
+import { createInterface } from "node:readline";
+import { Writable } from "node:stream";
 import { hashSecret } from "../auth/hash.js";
 import { newTotpSecret, otpauthUrl } from "./totp.js";
 
@@ -24,7 +28,10 @@ export async function saveOperator(db: PrismaClient, rawEmail: string, reset: bo
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(`"${rawEmail}" is not an email address.`);
   const existing = await db.operator.findUnique({ where: { email } });
   if (existing && !reset) throw new Error(`${email} already has an admin login. Add --reset to replace its password and authenticator code.`);
-  if (!existing && reset) throw new Error(`${email} has no admin login yet. Run it again without --reset.`);
+  if (!existing && reset) {
+    const known = (await db.operator.findMany({ select: { email: true } })).map((o) => o.email);
+    throw new Error(`${email} has no admin login. ${known.length ? `These do: ${known.join(", ")}` : "Run it again without --reset to make the first one."}`);
+  }
   const password = newAdminPassword();
   const secret = newTotpSecret();
   const data = { password_hash: await hashSecret(password), totp_secret: secret, totp_last_step: 0n, active: true };
@@ -37,16 +44,40 @@ export async function saveOperator(db: PrismaClient, rawEmail: string, reset: bo
   return { email, password, secret };
 }
 
+/** Neon's Copy button gives either the bare address or a whole psql command: take the address out of both. */
+export function addressIn(pasted: string): string {
+  const url = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(pasted)?.[0];
+  if (!url || !URL.canParse(url)) throw new Error("That is not a database address. It starts with postgresql:// (Neon: Connect, pooled switched off, show password, Copy).");
+  return url;
+}
+
+/** Reads one line without showing it: the address holds the database password. */
+function askHidden(question: string): Promise<string> {
+  process.stdout.write(question);
+  const rl = createInterface({ input: process.stdin, output: new Writable({ write: (_c, _e, done) => done() }), terminal: Boolean(process.stdin.isTTY) });
+  return new Promise((resolve) => {
+    let answer = "";
+    rl.once("line", (l) => { answer = l; rl.close(); });
+    rl.once("SIGINT", () => rl.close());
+    rl.once("close", () => { process.stdout.write("\n"); resolve(answer); });
+  });
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const email = args[args.indexOf("--email") + 1];
-  if (!args.includes("--email") || !email) throw new Error("Usage: npm run new-admin -- --email you@example.bt [--reset]");
-  const url = process.env.DIRECT_DATABASE_URL;
+  if (!args.includes("--email") || !email) throw new Error("Usage: npm run new-admin -- --email you@example.bt [--reset] [--live]");
+  const url = args.includes("--live") ? addressIn(await askHidden("Paste the live database address and press Enter (it stays hidden): ")) : process.env.DIRECT_DATABASE_URL;
   if (!url) throw new Error("DIRECT_DATABASE_URL is not set (the owner database role).");
   const db = new PrismaClient({ datasourceUrl: url });
   try {
-    const r = await saveOperator(db, email, args.includes("--reset"));
-    console.log(`Admin login for ${r.email}\n\n  Password:  ${r.password}\n\nScan this with Google Authenticator or a similar app:\n`);
+    const r = await saveOperator(db, email, args.includes("--reset")).catch((e: { code?: string; name?: string }) => {
+      if (e.code === "P2021") throw new Error("This database has no admin page yet: put the update online first.");
+      if (e.name === "PrismaClientInitializationError") // could not open a connection: wrong address, wrong password or no internet
+        throw new Error("Could not connect. Check the address, and that the internet works.");
+      throw e;
+    });
+    console.log(`Admin login for ${r.email} on ${new URL(url).hostname}\n\n  Password:  ${r.password}\n\nScan this with Google Authenticator or a similar app:\n`);
     console.log(await QRCode.toString(otpauthUrl(r.email, r.secret), { type: "terminal", small: true }));
     console.log(`  Or type this key in the app: ${r.secret}\n\nSave the password in a password manager now. Neither is shown again.`);
   } finally {

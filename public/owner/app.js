@@ -366,7 +366,7 @@
     clear(app);
     var status = h("select", { "aria-label": "Show orders" }, h("option", { value: "", text: "All orders" }), h("option", { value: "pending", text: "New" }), h("option", { value: "preparing", text: "Preparing" }), h("option", { value: "served", text: "Served" }), h("option", { value: "cancelled", text: "Cancelled" }));
     var body = h("tbody"), more = h("button", { type: "button", cls: "btn alt", text: "Show older orders" }), cursor = null, empty = h("p", { cls: "muted", text: "No orders yet.", hidden: "" });
-    function load(reset) {
+    function page(reset) {
       if (reset) { clear(body); cursor = null; }
       return load("orders", "/owner/orders?limit=50" + (status.value ? "&status=" + status.value : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (r) {
         r.body.orders.forEach(function (o) {
@@ -374,16 +374,16 @@
           body.appendChild(h("tr", null, h("td", { text: time(o.created_at) }), h("td", null, h("b", { text: o.short_code })), h("td", { text: o.table }),
             h("td", null, h("span", { cls: "pill " + o.status, text: STATUS_TEXT[o.status] || o.status })), h("td", { cls: "wide", text: o.items.map(itemText).join(", ") + (cancel && cancel.reason ? ". Reason: " + cancel.reason : "") }),
             h("td", { cls: "n", text: nu(o.value) }),
-            h("td", null, h("button", { type: "button", cls: "btn alt sm", text: "Open", "aria-label": "Open order " + o.short_code, on: { click: function () { manage(o, function () { load(true); }); } } }))));
+            h("td", null, h("button", { type: "button", cls: "btn alt sm", text: "Open", "aria-label": "Open order " + o.short_code, on: { click: function () { manage(o, function () { page(true); }); } } }))));
         });
         cursor = r.body.next_cursor; more.hidden = !cursor; empty.hidden = body.childNodes.length > 0;
       });
     }
-    status.addEventListener("change", function () { load(true); });
-    more.addEventListener("click", function () { load(false); });
+    status.addEventListener("change", function () { page(true); });
+    more.addEventListener("click", function () { page(false); });
     var t = h("div", { cls: "tw stack" }, h("table", null, h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Order" }), h("th", { text: "Table" }), h("th", { text: "Status" }), h("th", { text: "Items" }), h("th", { cls: "n", text: "Value" }), h("th", null, h("span", { cls: "sr", text: "Change" })))), body));
     app.appendChild(card(cardHead("All orders", null, status), t, empty, h("div", { style: "margin-top:14px" }, more)));
-    return load(true);
+    return page(true);
   };
 
   // ---------- photos ----------

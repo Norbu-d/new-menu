@@ -12,7 +12,7 @@
 
 ## CURRENT STATE
 - **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
-- **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 189 tests green, every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
+- **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 191 tests green, every page opened and every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
 - **NEXT ACTION:** go live, only after Nidup says so: dump the live database, merge `phases-9-to-12` into `rebuild-qr-ordering` and push when no guests are ordering (three migrations run by themselves), check `/health`, then Nidup makes the admin login.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse, RouteOptions } from "fastify";
 import { requireAdmin } from "../src/admin/auth.js";
-import { saveOperator } from "../src/admin/cli.js";
+import { addressIn, saveOperator } from "../src/admin/cli.js";
 import { codeForStep, matchCode, stepAt } from "../src/admin/totp.js";
 import { resetLoginLimits } from "../src/auth/loginLimit.js";
 import { prisma } from "../src/db/client.js";
@@ -192,6 +192,24 @@ describe("what it can do", () => {
     ownerToken = o.json().access_token;
     ownerRt = cookieOf(o, "rt")!;
     assert.equal((await lastAction()).action, "reset_owner_password");
+  });
+
+  it("lets an owner back in who is paused after too many wrong passwords", async () => {
+    for (let i = 0; i < 10; i++) assert.equal((await ownerLogin(S.ownerEmail, "forgotten")).statusCode, 401);
+    assert.equal((await ownerLogin(S.ownerEmail, S.ownerPassword)).statusCode, 429, "locked out");
+    const shop = (await call("GET", "shops")).json().shops.find((s: { id: string }) => s.id === S.shopId);
+    const r = await call("POST", `shops/${S.shopId}/owners/${shop.owners[0].id}/reset-password`);
+    S.ownerPassword = r.json().password;
+    const o = await ownerLogin(S.ownerEmail, S.ownerPassword);
+    assert.equal(o.statusCode, 200);
+    ownerToken = o.json().access_token;
+    ownerRt = cookieOf(o, "rt")!;
+  });
+
+  it("the --live command takes the address from what Neon's Copy button gives", () => {
+    const u = "postgresql://o:p%40w@ep-x.example.test/neondb?sslmode=require";
+    for (const s of [u, `psql '${u}'`, `  "${u}"  `]) assert.equal(addressIn(s), u);
+    assert.throws(() => addressIn("hello"), /not a database address/);
   });
 
   it("resets a staff PIN and clears the lockout; unlock alone keeps the PIN", async () => {

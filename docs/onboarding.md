@@ -53,10 +53,16 @@ Refused on purpose: an email that already owns another restaurant (owner login i
 
 `/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan and pauses a restaurant. It has its own login, made from the command line by whoever holds the database address:
 
-    npm run new-admin -- --email you@example.bt
-    npm run new-admin -- --email you@example.bt --reset     # lost the password or the phone
+    npm run new-admin -- --email you@example.bt --live
+    npm run new-admin -- --email you@example.bt --live --reset     # lost the password or the phone
 
-It uses `DIRECT_DATABASE_URL` from `.env`, so point that at the live database for the live login, and back afterwards. It prints a password and a QR code for an authenticator app once. Save the password in a password manager.
+`--live` asks for the live database address (Neon: Connect, pooled switched off, Copy). The address stays hidden and is not saved. Never put it in `.env`: the tests would then run on real restaurants. Without `--live` the command uses the local database.
+
+It prints a password, a QR code for an authenticator app and the same code as a typed key, once. Save the password and the key in a password manager: with the key, a new phone works without a reset.
+
+**An owner forgot the password:** check it is really the owner (call the number you know), then `/admin/` -> Reset owner password, and send the new one privately. It also clears the pause after 10 wrong tries on that email. If the same internet connection had 20 wrong tries, wait up to 15 minutes.
+
+**You lost the admin password or phone:** run the second command. The old password, the old phone's codes and open admin sessions stop at once. The way back in is your Neon account, so give that a strong password, two-step sign-in and its own recovery codes.
 
 ## On the VPS
 
