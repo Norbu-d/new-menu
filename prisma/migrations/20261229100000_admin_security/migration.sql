@@ -6,7 +6,7 @@
 -- 2. Wrong codes are counted here, so a restart of the app does not give new tries.
 -- 3. A change needs a code typed in the last 10 minutes, so an open or stolen session can only look.
 -- 4. A new sign-in ends the one before it.
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 
 ALTER TABLE "operators" ADD COLUMN "wrong_codes" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "operators" ADD COLUMN "locked_until" TIMESTAMPTZ(6);
@@ -180,4 +180,22 @@ BEGIN
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     IF f::text !~ 'admin_(require|require_fresh|use_code|code_step)\(' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO qrmenu_app', f); END IF;
   END LOOP;
+END $$;
+
+-- pgcrypto may already be there in another schema (some hosts use "extensions"). The two functions that
+-- need it then look there too. Last, a known code (RFC 6238, test time 59) is checked for real, so a problem
+-- stops the update here instead of locking the operator out later.
+DO $$
+DECLARE s text;
+BEGIN
+  SELECT n.nspname INTO s FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pgcrypto';
+  IF s <> 'public' THEN
+    EXECUTE format('ALTER FUNCTION admin_code_step(text, text, bigint) SET search_path = public, %I, pg_temp', s);
+    EXECUTE format('ALTER FUNCTION admin_set_feature(uuid, text, uuid, text, boolean) SET search_path = public, %I, pg_temp', s);
+    PERFORM set_config('search_path', format('public, %I', s), true);
+  END IF;
+  PERFORM gen_random_bytes(12);
+  IF admin_code_step('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', '287082', 1) IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'The authenticator code check does not work on this database';
+  END IF;
 END $$;
