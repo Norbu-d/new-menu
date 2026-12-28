@@ -186,7 +186,7 @@ function orderPage(shop: Shop, o: Omit<Loaded, "pickup"> & { pickup: NonNullable
   const nonce = newNonce();
   const body = `<header class="top"><div class="in"><span class="wm">${esc(shop.name)}</span></div></header>
 <main><section class="hero"><p class="kick">Pickup order #${code}</p><h1 class="hl"><em>${esc(name)}</em></h1><p class="hs">${o.call && live ? "Your order is ready." : live ? "We call this name when it's ready." : "Thank you for ordering."}</p></section>
-${pay}${live ? ringCard({ calls: o.call?.calls ?? 0, who: name, code: o.short_code }) : ""}<section class="card track">${steps}${undo}</section>
+${pay}${live ? ringCard({ calls: o.call?.calls ?? 0, who: name, code: o.short_code, until: paid ? "collected" : "paid" }) : ""}<section class="card track">${steps}${undo}</section>
 <section class="card"><b>What you ordered</b>${lines}<div class="tot">${extra.isZero() ? "" : `<div class="tr muted"><span>Service charge, tax and rounding</span><span class="num">${esc(formatNu(extra))}</span></div>`}<div class="tr big"><span>${paid ? "Paid" : o.status === "cancelled" ? "Not charged" : "To pay at the counter"}</span><span class="num">${esc(formatNu(o.status === "cancelled" && !paid ? total.mul(0) : total))}</span></div></div></section>
 ${menu}<p class="net" id="net" role="status" hidden>No connection. Still trying to update.</p></main>${live ? `<script nonce="${nonce}">${STATUS_SCRIPT}</script>${ringScript.replace("__NONCE__", nonce)}` : ""}`;
   return {

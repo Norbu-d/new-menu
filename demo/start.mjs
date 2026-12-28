@@ -62,7 +62,7 @@ writeFileSync(new URL("index.html", import.meta.url), `<!doctype html><meta char
 <h1>Pickup demo</h1><p>Made-up restaurant and orders. Nothing here is online.</p>
 ${link("/staff/", "1. Kitchen and counter board", "First time: sign in once with the owner details below, then PIN <code>4826</code>.")}
 ${link(`/p/${SHOP}/screen/${s.screen_token}`, "2. Counter screen", "For a TV. It also shows the QR code to order.")}
-${link(`/p/${SHOP}/${s.token}`, "3. Guest: pickup order", "Choose food, type a name, send, then tap Turn on.")}
+${link(`/p/${SHOP}/${s.token}`, "3. Guest: pickup order", "Choose food, type a name, send, then tap Test the ring.")}
 ${link(`/m/${SHOP}/t/${t1.token}`, "4. Guest: table T1", "The normal table order. Here its phone rings too.")}
 ${link("/owner/", "5. Owner", "Settings has the pickup choices and the poster to print.")}
 <p>Owner: <code>owner@demo-kitchen.test</code> password <code>demo-owner-password</code></p>

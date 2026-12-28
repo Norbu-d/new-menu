@@ -122,7 +122,7 @@ describe("pay at pickup (the default)", () => {
     assert.match(await screen(), /Preparing[^]*Sonam[^]*Ready, please collect/);
     assert.doesNotMatch(await page(o.public_id), /id="call"/);
     assert.equal((await ready(o.id)).statusCode, 200);
-    assert.match(await page(o.public_id), /id="call" data-calls="1" data-who="Sonam"[^]*Come pick up your order at the counter/);
+    assert.match(await page(o.public_id), /id="call" data-calls="1" data-who="Sonam"[^>]*data-until="paid"[^]*Come pick up your order at the counter/);
     assert.match(await screen(), /Ready, please collect[^]*Sonam/);
     await ready(o.id); // a repeated tap does not ring again
     assert.match(await page(o.public_id), /data-calls="1"/);
@@ -240,7 +240,7 @@ describe("calling tables", () => {
     assert.match(await menu(), /ring-wait/); // back on the menu, the tab still watches the waiting order
     const other = await row(await tableOrder(S.slug, table.token, coke)); // a second phone at the same table
     assert.equal((await ready(o.id)).statusCode, 200);
-    assert.match(await see(), /id="call" data-calls="1" data-who="Table T1"/);
+    assert.match(await see(), /id="call" data-calls="1" data-who="Table T1"[^>]*data-until="collected"/);
     assert.doesNotMatch((await app.inject({ method: "GET", url: `/order/${other.public_id}` })).body, /id="call"/);
     assert.match(await screen(), /Ready, please collect[^]*Table T1/);
     assert.ok((await board()).pickup.table_calls[o.id]);

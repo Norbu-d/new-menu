@@ -9,6 +9,9 @@ A shop can use tables, pickup, or both. Off by default; a shop without it works 
 - [x] Pay at pickup, or "pay first" (the kitchen cannot start before the payment). Payment is only recorded (D-01).
 - [x] One staff board with a blue Pickup badge: New, Cooking, Ready to collect, Done. Call again. No-show.
 - [x] The ring: a full green screen with sound on the phone that ordered, also after going back to the menu.
+- [x] A test ring while waiting: the guest hears it and answers Yes or No; No gives help.
+- [x] The ring repeats until staff tap Paid, or Collected when the order is already paid and for tables. The guest
+      can quiet it for one minute at a time. Without a connection it falls silent after two minutes.
 - [x] Optional ring for table orders (off by default). The table's bill works as always.
 - [x] Counter screen for a TV: Preparing and Ready names, and the QR code to order.
 - [x] Owner settings: when guests pay, ring for tables, poster, new code, link to the counter screen.
@@ -37,6 +40,7 @@ A shop can use tables, pickup, or both. Off by default; a shop without it works 
       adds the page to the Home Screen, so few guests would have them.
 
 ## Gotchas
+- iPhones cannot vibrate from a web page, in any browser. Firefox on Android accepts it and does nothing.
 - A web page rings only after one tap, and only while it is open. A locked phone may stay silent. That is
   why the counter screen exists. Keeping the screen awake needs https, so not over plain Wi-Fi in the demo.
 - A ready order is still "preparing" in the database; the call is its own row. Do not add a status for it.
