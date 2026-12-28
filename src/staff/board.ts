@@ -5,6 +5,7 @@ import { withTenant } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
 import { returnStock } from "../orders/stock.js";
+import { refuseOnTableBoard, voidIfEmpty } from "../pickup/orders.js";
 import { TransitionBody, TransitionParams } from "./schemas.js";
 import { buildSnapshot } from "./snapshot.js";
 
@@ -50,8 +51,9 @@ export async function boardRoutes(app: FastifyInstance): Promise<void> {
       }
 
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const order = await tx.order.findUnique({ where: { id }, include: { session: { select: { status: true } } } });
+      const order = await tx.order.findUnique({ where: { id }, include: { session: { select: { status: true, is_pickup: true } } } });
       if (!order) throw notFound("Order");
+      if (order.session.is_pickup) refuseOnTableBoard(body.to);
       if (order.session.status !== "open") {
         throw new AppError("SESSION_CLOSED", 409, "This table's bill is already closed");
       }
@@ -80,6 +82,7 @@ export async function boardRoutes(app: FastifyInstance): Promise<void> {
           created_at: now,
         },
       });
+      if (order.session.is_pickup) await voidIfEmpty(tx, order.session_id, auth.user_id);
       return { kind: "ok", status: body.to, session_id: order.session_id, replay: false };
     });
 

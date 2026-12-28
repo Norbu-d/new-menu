@@ -15,6 +15,7 @@ import { staffUiRoutes } from "./staff/ui.js";
 import { billingRoutes } from "./billing/session.js";
 import { ownerRoutes } from "./owner/index.js";
 import { adminRoutes } from "./admin/index.js";
+import { pickupRoutes } from "./pickup/index.js";
 import { siteRoutes } from "./site/index.js";
 import { registerTierGate } from "./tiers/gate.js";
 import { randomUUID } from "node:crypto";
@@ -71,6 +72,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(billingRoutes);
   await app.register(ownerRoutes);
   await app.register(adminRoutes);
+  await app.register(pickupRoutes);
   await app.register(siteRoutes);
 
   // Liveness only: no database query. Render calls its health check path every few seconds, so a

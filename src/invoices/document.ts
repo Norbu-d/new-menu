@@ -15,6 +15,8 @@ export type InvoiceDoc = {
   number: string | null;
   issued_at: string;
   table: string;
+  /** Pickup order: its number and the guest's name, printed instead of a table. */
+  pickup?: string;
   shop: {
     name: string;
     tin: string | null;
@@ -43,6 +45,7 @@ export function buildDoc(a: {
   kind: InvoiceKind;
   shop: Shop;
   table: string;
+  pickup?: string;
   bill: BillTotals;
   number: string | null;
   issuedAt: Date;
@@ -57,6 +60,7 @@ export function buildDoc(a: {
     number: a.number,
     issued_at: a.issuedAt.toISOString(),
     table: a.table,
+    ...(a.pickup ? { pickup: a.pickup } : {}),
     shop: {
       name: s.name,
       tin: s.tin,

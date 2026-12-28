@@ -584,6 +584,7 @@
         h("div", { cls: "brand-row" },
           brandBox("logo", "Logo", "Square works best. A PNG with a clear background looks neatest.", 800),
           brandBox("cover", "Cover photo", "A wide photo of your food or your place. It fills the welcome banner.", 2000))));
+      if (s.tier === "full" && window.OwnerPickup) window.OwnerPickup({ h: h, api: api, card: card, cardHead: cardHead, toast: toast, ask: ask, errMsg: errMsg, openBlob: openBlob }, app); // D-33: draws nothing without pickup
       app.appendChild(card(cardHead("Tax and service charge", "Issued bills never change when you edit these."),
         h("div", { cls: "row" }, h("label", null, "GST registered", f.gst_registered), h("label", null, "Menu prices include GST", f.prices_include_gst), h("label", null, "GST rate (%)", f.gst_rate), h("label", null, "Service charge (%)", f.service_charge_rate))));
       app.appendChild(card(cardHead("Business day", "Late-night sales after midnight count towards the day they started."),

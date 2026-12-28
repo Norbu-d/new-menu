@@ -66,7 +66,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
         SELECT count(DISTINCT o.id)::int AS sales, coalesce(sum(oi.line_total), 0) AS value
         FROM orders o JOIN order_items oi ON oi.order_id = o.id AND oi.shop_id = o.shop_id
         JOIN tables t ON t.id = o.table_id AND t.shop_id = o.shop_id
-        WHERE o.shop_id = ${shop_id}::uuid AND o.status = 'served' AND t.is_counter
+        WHERE o.shop_id = ${shop_id}::uuid AND o.status = 'served' AND t.is_counter AND NOT t.is_pickup
           AND o.created_at >= ${r.start} AND o.created_at < ${r.end}`;
 
       const billed = await tx.tableSession.aggregate({

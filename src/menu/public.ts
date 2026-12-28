@@ -8,6 +8,8 @@ import { loadSessionView } from "../orders/sessionView.js";
 import { ensureCustomerId, findShopBySlug } from "./context.js";
 import { renderMenu } from "./render.js";
 import { MenuParams } from "./schemas.js";
+import { pickupSettings } from "../pickup/orders.js";
+import { watchScript } from "../pickup/ring.js";
 
 /**
  * GET /m/:slug/t/:token: the page a table's QR code opens. No login.
@@ -70,13 +72,14 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       // shop every dish is recent, and calling all of them "New" would say nothing.
       const oldest = items.reduce((m, i) => Math.min(m, i.created_at.getTime()), Date.now());
       const fresh = Date.now() - oldest > 30 * DAY ? items.filter((i) => Date.now() - i.created_at.getTime() < 14 * DAY).map((i) => i.id) : [];
-      return { table, items, bill, best, fresh, branding: await brandingOf(tx, shop.slug) };
+      return { table, items, bill, best, fresh, branding: await brandingOf(tx, shop.slug), calls: shop.tier === "full" && !!(await pickupSettings(tx, shop.id))?.ring_tables };
     });
     if (!data) return errorPage(reply, 404, "Table not found", "This QR code is no longer in use. Please ask the staff.");
 
     const nonce = newNonce();
     const sentRaw = (req.query as { sent?: unknown }).sent;
     const sent = shop.tier === "sink" && typeof sentRaw === "string" && /^[A-Z0-9]{4}$/.test(sentRaw) ? sentRaw : undefined;
-    return sendPage(reply, { ...renderMenu({ shop, ...data, nonce, sent }), nonce });
+    const page = renderMenu({ shop, ...data, nonce, sent });
+    return sendPage(reply, { ...page, body: data.calls ? page.body + watchScript(nonce) : page.body, nonce }); // rings from the menu too (D-33)
   });
 }

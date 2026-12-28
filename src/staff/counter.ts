@@ -17,7 +17,7 @@ import { CounterQuoteBody, CounterSaleBody } from "./schemas.js";
  * serial and lands in served revenue, the payment split and the day's variance like any other bill.
  */
 async function counterTable(tx: Tx, shopId: string): Promise<{ id: string; label: string }> {
-  const found = await tx.table.findFirst({ where: { is_counter: true }, select: { id: true, label: true } });
+  const found = await tx.table.findFirst({ where: { is_counter: true, is_pickup: false }, select: { id: true, label: true } });
   if (found) return found;
   // The caller holds the shop's order lock, so only one request gets here. An owner may already have a "Counter" table.
   const taken = new Set((await tx.table.findMany({ select: { label: true } })).map((t) => t.label));

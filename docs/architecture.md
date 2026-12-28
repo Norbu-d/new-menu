@@ -81,6 +81,8 @@ Dockerfile, docker-compose.yml, Caddyfile (VPS), render.yaml (Render + Neon)
 - **Tiers (D-20):** `shops.tier`. menu_only renders without a cart and refuses order POSTs; sink
   sends order POSTs to `sink/forward.ts` (nothing stored, no session); full is everything above.
   `tiers/gate.ts`: every /owner, /staff route is full-only unless allow-listed (menu, tables, shop, UI).
+- **Pickup path (D-33):** `pickup/` has its own guest pages, staff steps and counter screen, on one hidden table.
+  It uses the same stock, billing and event bus, and adds nothing for a shop without a `pickup_settings` row.
 - **Every DB call** for shop data goes through `db/tenant.ts` so RLS sees the right `app.shop_id`.
   A query that bypasses it is a tenancy bug.
 

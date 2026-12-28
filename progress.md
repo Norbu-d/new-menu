@@ -13,6 +13,7 @@
 ## CURRENT STATE
 - **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
 - **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 191 tests green, every page opened and every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
+- **On this branch (`pickup-mode`, local only):** phase 13, pickup orders, on top of the waiting release. 207 tests green. Waiting for Nidup and the client to try the demo.
 - **NEXT ACTION:** go live, only after Nidup says so: dump the live database, merge `phases-9-to-12` into `rebuild-qr-ordering` and push when no guests are ordering (three migrations run by themselves), check `/health`, then Nidup makes the admin login.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.
@@ -42,6 +43,7 @@
 | 10 | Pilot in one restaurant (phone, tablet, printer) | READY TO START (Nidup) | `docs/phases/phase-10-pilot.md` | `docs/pilot-checklist.md`, `docs/onboarding.md` |
 | 11 | Super admin page | BUILT, not live | `docs/phases/phase-11-super-admin.md` | `src/admin/*`, `public/admin/*` |
 | 12 | Counter sales & stock | BUILT, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
+| 13 | Pickup orders (no waiter) | BUILT on `pickup-mode`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

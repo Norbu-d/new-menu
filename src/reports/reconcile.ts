@@ -67,7 +67,7 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
 
   // Already inside the billed figures above: shown apart so the owner sees what the counter sold.
   const counter = await tx.tableSession.aggregate({
-    where: { status: "paid", paid_at: { gte: start, lt: end }, table: { is_counter: true } },
+    where: { status: "paid", paid_at: { gte: start, lt: end }, table: { is_counter: true, is_pickup: false } },
     _sum: { total: true },
     _count: true,
   });

@@ -19,5 +19,5 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(ownerTableRoutes);
   await app.register(settingsRoutes);
   await app.register(accountRoutes);
-  serveStatic(app, "/owner", ["index.html", "app.js", "app.css"]);
+  serveStatic(app, "/owner", ["index.html", "app.js", "pickup.js", "app.css"]);
 }

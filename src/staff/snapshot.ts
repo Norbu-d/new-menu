@@ -1,10 +1,11 @@
 import { withTenant } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
+import { pickupBoard } from "../pickup/board.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
 
 /** Menu sections the counter pours rather than the kitchen cooks: listed apart on kitchen tickets. */
-const DRINK_SECTION = /\b(drinks?|beverages?|juices?|teas?|coffees?|bar|shakes?|lassis?|sodas?|soft drinks)\b/i;
+export const DRINK_SECTION = /\b(drinks?|beverages?|juices?|teas?|coffees?|bar|shakes?|lassis?|sodas?|soft drinks)\b/i;
 
 /**
  * Everything the board needs, in one payload. Sent in full on SSE connect, reconnect and after every
@@ -31,7 +32,7 @@ export async function buildSnapshot(shopId: string) {
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
     const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
     const open = await tx.tableSession.findMany({
-      where: { status: "open" },
+      where: { status: "open", is_pickup: false },
       orderBy: { opened_at: "asc" },
       include: {
         table: { select: { label: true } },
@@ -57,6 +58,7 @@ export async function buildSnapshot(shopId: string) {
       orderBy: [{ sort_order: "asc" }, { name: "asc" }],
       select: { id: true, name: true, category: true, available: true, price: true, stock_count: true },
     });
+    const pickup = await pickupBoard(tx, shopId); // null unless the shop has pickup orders (D-33)
     return {
       server_time: new Date().toISOString(),
       paused: shop.status === "suspended",
@@ -72,6 +74,7 @@ export async function buildSnapshot(shopId: string) {
       })),
       sessions,
       menu: menu.map((m) => ({ ...m, price: m.price.toFixed(2), drink: DRINK_SECTION.test(m.category) })),
+      ...(pickup ? { pickup } : {}),
     };
   });
 }

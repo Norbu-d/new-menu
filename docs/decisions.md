@@ -237,3 +237,11 @@ is lowered in the same transaction as its order and returned on a cancel; a hand
 **D-32 — Pausing a restaurant stops new business but lets staff finish.** Guests, the owner and new sales are
 refused at once, also for people already signed in. Staff can still serve, print and close open bills,
 because guests at a table have eaten and must be able to pay. Nothing is deleted.
+
+**D-33 — Pickup is its own module beside tables, on one hidden table with many open bills.** Chose the same
+app over a second one, so menu, stock, serials, receipts and the variance number (D-19) stay one system.
+Chose new tables and an own folder over new fields on orders, so a shop without pickup is untouched. Only the
+operator turns it on. A name is taken while its order is waiting or cooking and is free after payment and
+collection; a taken name is refused and the next free one offered. Payment is recorded at pickup, or first
+where the shop chooses so. "Ready" is a call beside the order, not a new status. The ring is a web page, so
+it cannot promise to wake a locked phone; the counter screen is the backup.

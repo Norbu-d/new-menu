@@ -73,14 +73,16 @@ function sendDoc(reply: FastifyReply, doc: InvoiceDoc, format: "json" | "pdf" | 
 export async function issueBill(
   tx: Tx, auth: { shop_id: string; user_id: string }, id: string,
   { payment_method, payment_app }: Pick<CloseBody, "payment_method" | "payment_app">,
+  /** A pickup order (D-33) may be paid before it is served; its receipt names the guest instead of a table. */
+  pickup?: string,
 ): Promise<InvoiceDoc> {
   await lockSession(tx, id);
   const s = await loadSession(tx, id);
   if (!s) throw notFound("Session");
   if (s.status !== "open") throw new AppError("ALREADY_CLOSED", 409, "This bill is already closed");
-  const busy = inKitchen(s);
+  const busy = pickup ? 0 : inKitchen(s);
   if (busy) throw new AppError("ORDERS_IN_PROGRESS", 409, `${busy} order(s) are still in the kitchen. Serve or cancel them first.`);
-  const lines = servedLines(s);
+  const lines = pickup ? s.orders.filter((o) => o.status !== "cancelled").flatMap((o) => o.items) : servedLines(s);
   if (!lines.length) throw new AppError("NOTHING_TO_BILL", 409, "Nothing was served on this table. Void the session instead.");
 
   const shop = await tx.shop.findUniqueOrThrow({ where: { id: auth.shop_id } });
@@ -94,6 +96,7 @@ export async function issueBill(
     kind: serial != null ? "tax_invoice" : "bill",
     shop,
     table: s.table.label,
+    pickup,
     bill,
     number: serial != null ? formatSerial(shop.invoice_prefix, serial) : null,
     issuedAt: now,

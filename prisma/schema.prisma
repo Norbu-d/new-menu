@@ -121,6 +121,9 @@ model Shop {
   payments         Payment[]
   operator_actions OperatorAction[]
   stock_changes    StockChange[]
+  pickup_settings  PickupSettings?
+  pickup_orders    PickupOrder[]
+  order_calls      OrderCall[]
 
   @@map("shops")
 }
@@ -216,6 +219,8 @@ model Table {
   active        Boolean @default(true)
   /// The one hidden table that counter sales are billed on (D-31). Always inactive, never listed or printed.
   is_counter    Boolean @default(false)
+  /// The hidden row pickup orders are billed on (D-33). Also is_counter, so every table list already skips it.
+  is_pickup     Boolean @default(false)
 
   shop     Shop           @relation(fields: [shop_id], references: [id], onDelete: Restrict)
   sessions TableSession[]
@@ -306,6 +311,8 @@ model TableSession {
   /// The issued bill/invoice exactly as printed, frozen at close. Reprints and credit notes render
   /// from this, so later changes to shop settings can never alter an issued document.
   bill_snapshot  Json?
+  /// One bill per pickup order (D-33): many are open at once, unlike a table's single open bill.
+  is_pickup      Boolean        @default(false)
 
   shop           Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
   table          Table       @relation(fields: [shop_id, table_id], references: [shop_id, id], onDelete: Restrict)
@@ -345,6 +352,8 @@ model Order {
   items    OrderItem[]
   events   OrderEvent[]
   removals OrderItemRemoval[]
+  pickup   PickupOrder?
+  call     OrderCall?
 
   @@unique([shop_id, id])
   @@unique([shop_id, client_ref])
@@ -575,6 +584,66 @@ model Image {
   @@unique([shop_id, id])
   @@index([shop_id, kind])
   @@map("images")
+}
+
+// ─── Pickup orders (Phase 13, D-33) ───────────────────────────────────────────
+// For shops without waiters, beside or instead of tables. No row in pickup_settings, or enabled = false: the feature does not exist there.
+
+model PickupSettings {
+  shop_id      String   @id @db.Uuid
+  /// Turned on by the platform operator (ops/set-pickup.mjs), never by the owner.
+  enabled      Boolean  @default(false)
+  /// true: the kitchen starts only after staff record the payment. false: the guest pays at pickup.
+  pay_first    Boolean  @default(false)
+  /// true: table orders are called too. Staff tap Ready and the phone that ordered rings.
+  ring_tables  Boolean  @default(false)
+  /// In the shop's one pickup QR code. A new token stops the old printout.
+  token        String
+  /// Opens the counter screen that shows the names.
+  screen_token String
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  shop Shop @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+
+  @@map("pickup_settings")
+}
+
+/// What a pickup order has on top of a normal order. The name is taken while the order is pending or
+/// preparing, so it is free again as soon as the order is collected or cancelled, whoever did that.
+model PickupOrder {
+  order_id    String  @id @db.Uuid
+  shop_id     String  @db.Uuid
+  name        String
+  /// Lower case, letters and digits only: "Dorji 2" and "dorji2" are the same name.
+  name_key    String
+  /// The guest's anonymous device id, so scanning again finds their own order.
+  customer_id String? @db.Uuid
+  /// The shop's rule when the order was placed; a later change does not touch it.
+  pay_first   Boolean
+
+  shop  Shop  @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order Order @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, order_id])
+  @@index([shop_id, name_key])
+  @@index([shop_id, customer_id])
+  @@map("pickup_orders")
+}
+
+/// "Come and get it": made when staff tap Ready, for a pickup order or (ring_tables) a table's order.
+/// The order itself stays `preparing` until it is handed over, so the status model is unchanged (D-04).
+model OrderCall {
+  order_id String   @id @db.Uuid
+  shop_id  String   @db.Uuid
+  ready_at DateTime @db.Timestamptz(6)
+  /// How often the guest was called. Their page rings each time it goes up.
+  calls    Int      @default(1)
+
+  shop  Shop  @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order Order @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, order_id])
+  @@map("order_calls")
 }
 
 // ─── Platform operator (Phase 11, D-29) ──────────────────────────────────────

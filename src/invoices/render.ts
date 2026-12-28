@@ -56,7 +56,7 @@ export function layout(doc: InvoiceDoc): Line[] {
 
   if (doc.number) add(`${doc.kind === "credit_note" ? "Credit note" : "Invoice"} No: ${doc.number}`);
   add(`Date: ${thimphuDate(doc.issued_at)}`);
-  add(`Table: ${doc.table}`);
+  add(doc.pickup ? `Pickup: ${doc.pickup}` : `Table: ${doc.table}`);
   if (doc.credit) {
     add(`Against invoice: ${doc.credit.original_number ?? "(bill, no serial)"} of ${thimphuDate(doc.credit.original_date)}`);
     add(`Reason: ${doc.credit.reason}`);

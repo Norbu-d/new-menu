@@ -203,7 +203,7 @@ function wordmark(name: string): string {
 
 export function renderMenu(a: {
   shop: Shop;
-  table: Table;
+  table: Pick<Table, "label">;
   items: MenuItem[];
   bill: SessionView | null;
   nonce: string;
@@ -215,8 +215,10 @@ export function renderMenu(a: {
   fresh?: string[];
   /** The owner's logo and cover photo, if uploaded. */
   branding?: { logo: string | null; cover: string | null };
+  /** The pickup menu (D-33): its own words, name box and script; `top` replaces the table's bill. */
+  pickup?: { title: string; heading: string; sub: string; top: string; form: string; script: string };
 }): { title: string; css: string; body: string } {
-  const { shop, table } = a;
+  const { shop, table, pickup: p } = a;
   // The owner's own photo first, then a bundled stock photo matched by name, else none (a tile).
   const photoOf = (it: MenuItem) => imageUrl(shop.slug, it.photo_id) ?? dishPhoto(it.name);
   const logo = a.branding?.logo ?? null;
@@ -275,9 +277,9 @@ export function renderMenu(a: {
     ? `<div id="scrim" hidden></div><section id="review" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rv-h">
 <div class="grab"></div><div class="sh"><h2 id="rv-h">Your order</h2><button type="button" class="close" id="close" aria-label="Close">&times;</button></div>
 <ul id="lines"></ul><div class="sf"><div class="stot"><span>Total</span><span id="sheet-t"></span></div><p id="err" role="alert"></p>
-${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff as a message.</p>` : `<p class="fine">You pay at the end. Your order appears on this page as the kitchen works on it.</p>`}<button id="send" class="btn" type="button">Send order to kitchen</button></div></section>
+${p ? p.form : shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff as a message.</p>` : `<p class="fine">You pay at the end. Your order appears on this page as the kitchen works on it.</p>`}<button id="send" class="btn" type="button">Send order to kitchen</button></div></section>
 <div id="bar" hidden><div><small id="bar-n"></small><b id="bar-t"></b></div><button id="go" class="btn" type="button">View order</button></div>
-<script nonce="${a.nonce}">${CART_SCRIPT}</script>`
+<script nonce="${a.nonce}">${p ? p.script : CART_SCRIPT}</script>`
     : "";
   const searchBox = canOrder
     ? `<div class="srow"><label class="search">${ICON_SEARCH}<input id="q" type="search" placeholder="Search the menu" autocomplete="off" aria-label="Search the menu"></label>${vegToggle}</div>`
@@ -298,11 +300,11 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
     : heroPhoto
       ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="480" height="360">`
       : HERO_ART;
-  const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p></section>`;
+  const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">${p ? p.heading : `Welcome to <em>Table ${esc(table.label)}</em>`}</h1><p class="hs">${esc(p ? p.sub : heroSub)}</p></section>`;
   const brand = logo ? `<span class="brand"><img class="logo" src="${logo}" alt="" width="40" height="40"><span class="wm">${wordmark(shop.name)}</span></span>` : `<span class="wm">${wordmark(shop.name)}</span>`;
   const body = `<header class="top"><div class="in">${brand}${cartBtn}</div></header>
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
-${sentBanner}${renderBill(a.bill, shop, undefined, { folded: true })}
+${sentBanner}${p ? p.top : renderBill(a.bill, shop, undefined, { folded: true })}
 ${catNav}
 ${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 ? `<p id="pg-live" class="sr" aria-live="polite"></p>` : ""}` : `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
@@ -310,5 +312,5 @@ ${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a 
 </main>
 ${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}`;
 
-  return { title: `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS, body };
+  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS, body };
 }

@@ -1,10 +1,11 @@
 /**
  * The only JavaScript on the customer menu: a cart in sessionStorage, posted as one order, plus
- * search. Section chips and page turns live in bookScript.ts. Plain ES2017, no framework (D-12). Names are written with
+ * search. `onSend` and `onRefused` are extra code for the pickup menu (src/pickup/guest.ts); empty for tables.
+ * Section chips and page turns live in bookScript.ts. Plain ES2017, no framework (D-12). Names are written with
  * textContent, never innerHTML. Prices are integer chhertum (1/100 Nu) for display only; the server
  * recomputes everything.
  */
-export const CART_SCRIPT = `(function(){
+export const cartScript = (onSend = "", onRefused = "") => `(function(){
 var K='cart:'+location.pathname,R='ref:'+location.pathname,N='notes:'+location.pathname;
 function load(k){try{return JSON.parse(sessionStorage.getItem(k)||'{}')}catch(e){return{}}}
 var cart=load(K),notes=load(N),items={};
@@ -54,11 +55,11 @@ function drop(){[K,R,N].forEach(function(k){sessionStorage.removeItem(k)})}
    out as a second order, so nothing is sent twice and nothing is left behind. */
 function send(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
  var ref=sessionStorage.getItem(R);if(!ref){ref=uuid();sessionStorage.setItem(R,ref)}
- var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};
+ var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};${onSend}
  function done(){btn.disabled=false;btn.textContent='Send order to kitchen'}
  fetch(location.pathname+'/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
  .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
- .then(function(x){if(!x.r.ok){err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}
+ .then(function(x){if(!x.r.ok){${onRefused}err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}
   var had={},left={},less=false;(x.j.items||body.items).forEach(function(i){had[i.item_id]=(had[i.item_id]||0)+i.qty});
   Object.keys(had).forEach(function(id){if((cart[id]||0)<had[id])less=true});
   Object.keys(cart).forEach(function(id){var d=cart[id]-(had[id]||0);if(d>0)left[id]=d});
@@ -69,3 +70,4 @@ function send(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textConte
  .catch(function(){err.textContent='No connection. Tap send again: the order will not be sent twice.';done()})}
 $('#send').addEventListener('click',send);
 draw()})();`;
+export const CART_SCRIPT = cartScript();

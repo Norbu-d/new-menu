@@ -192,3 +192,20 @@ dialog .danger{background:var(--ink);color:#fff;text-align:center}
 .salebar .clear{border:0;background:none;min-height:40px;color:var(--muted);font-weight:650;text-decoration:underline}
 .counter .card{max-width:none;margin:0}
 @media(max-width:720px){#tabs button{padding:10px 4px;font-size:.92rem}}
+
+/* pickup orders (D-33): blue = one named guest, so a cook never mistakes it for a table */
+.both .card .tbl small{display:inline}
+.lane-ready h2::before{background:#1D4ED8}.lane-ready .cnt{background:#1D4ED8;color:#fff}
+.both .lane-body{grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr))}.lane-ready .card::before{background:#1D4ED8}.lane-ready .acts button{white-space:nowrap;padding-inline:6px}
+.both .lane{min-width:200px}.both .lane-done{min-width:0;flex-basis:170px}.both .lane.idle{min-width:130px;flex-basis:130px}
+.card.pk .tbl{white-space:normal;overflow-wrap:anywhere;flex:1 1 60%;font-size:1.5rem}
+.card.pk .kind{flex:none;background:#1D4ED8;color:#fff;border-radius:8px;padding:3px 9px;font-weight:700;font-size:.8rem}
+.card.pk .oid{font-size:1rem;color:var(--ink);font-weight:800}
+.paytag{display:flex;justify-content:space-between;gap:8px;margin:6px 0 0;padding:6px 10px;border-radius:10px;background:#FFF3E3;color:var(--prep-ink);font-weight:700;font-size:.92rem}
+.paytag span:last-child{white-space:nowrap}.lane-ready .acts{flex-wrap:wrap}
+.paytag.ok{background:#ECF7EF;color:var(--done-ink)}
+.acts.pay{flex-wrap:wrap}.acts.pay button{white-space:nowrap;padding:0 6px}
+.again{background:#DBEAFE;color:#1E3A8A}
+.call{background:#1D4ED8;color:#fff;box-shadow:0 10px 22px rgba(29,78,216,.28)}
+.rcpt{border:0;background:none;color:var(--ink2);text-decoration:underline;font-weight:650;font-size:.8rem;padding:6px 0;min-height:32px}
+@media(max-width:700px){.both .lane,.both .lane.idle,.both .lane-done{flex:0 0 auto;min-width:0;width:100%}}

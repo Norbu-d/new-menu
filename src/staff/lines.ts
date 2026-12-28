@@ -7,6 +7,7 @@ import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
 import { lineGst } from "../lib/money.js";
 import { returnStock } from "../orders/stock.js";
+import { voidIfEmpty } from "../pickup/orders.js";
 import { RemoveLineBody, RemoveLineParams } from "./schemas.js";
 
 /**
@@ -55,7 +56,7 @@ export async function lineRoutes(app: FastifyInstance): Promise<void> {
       }
 
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const order = await tx.order.findUnique({ where: { id }, include: { session: { select: { status: true } }, items: true } });
+      const order = await tx.order.findUnique({ where: { id }, include: { session: { select: { status: true, is_pickup: true } }, items: true } });
       if (!order) throw notFound("Order");
       const line = order.items.find((i) => i.id === lineId);
       if (!line) throw notFound("Order line");
@@ -112,6 +113,7 @@ export async function lineRoutes(app: FastifyInstance): Promise<void> {
             created_at: now,
           },
         });
+        if (order.session.is_pickup) await voidIfEmpty(tx, order.session_id, auth.user_id);
       }
       return { order_id: id, line_id: lineId, qty_left: left, order_status: status, session_id: order.session_id, replay: false, stage: order.status };
     });
