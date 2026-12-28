@@ -111,12 +111,12 @@ export type TableRing = { top: string; steps: string | null; script: string; css
 export async function ringOnTablePage(tx: Tx, order: Order & { table: Table; session: TableSession; shop: Shop }): Promise<TableRing | null> {
   if (order.session.is_pickup || order.session.status !== "open") return null;
   const s: PickupSettings | null = await pickupSettings(tx, order.shop_id);
-  if (!s?.ring_tables) return null;
+  const call = s && (await tx.orderCall.findUnique({ where: { order_id: order.id } }));
+  if (!s?.ring_tables && !call) return null; // a guest who was already called is called until the end
   const base = { script: ringScript, css: RING_CSS };
   if (order.status === "cancelled" || order.status === "served") {
     return { ...base, top: "", steps: order.status === "served" ? stepList(["Received", "Preparing", "Ready", "Collected"], 3) : null };
   }
-  const call = await tx.orderCall.findUnique({ where: { order_id: order.id } });
   return {
     ...base,
     top: ringCard({ calls: call?.calls ?? 0, who: `Table ${order.table.label}`, code: order.short_code, until: "collected" }),

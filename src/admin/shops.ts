@@ -12,7 +12,7 @@ import { fillShop, newPassword, newPin, OnboardError, validateShop } from "../on
 import { adminDb, adminDbError, adminOf, requireAdmin } from "./auth.js";
 
 /**
- * The operator's few powers (D-29): list, reset a login, add, pause, change plan. Every one goes through
+ * The operator's few powers (D-29): list, reset a login, add, pause, change plan, switch pickup and the table ring (D-34). Every one goes through
  * an admin_* database function that checks the session again and writes the action log in the same
  * transaction. New passwords and PINs are in one reply and nowhere else: never stored, logged or listed.
  */
@@ -38,13 +38,18 @@ type ShopRow = {
   owners: { id: string; email: string; name: string }[]; open_bills: number; locked_tablets: number; last_order_at: Date | null;
 };
 
+type FeatureRow = { shop_id: string; pickup: boolean; table_ring: boolean; open_pickup: number };
+const FeatureParams = z.object({ id: z.string().uuid(), feature: z.enum(["pickup", "table_ring"]) });
+
 export async function adminShopRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requireAdmin };
 
   app.get("/admin/api/shops", guard, async (req) => {
     const a = adminOf(req);
     const shops = await adminDb(prisma.$queryRaw<ShopRow[]>`SELECT * FROM admin_shops(${a.sid}::uuid, ${a.hash})`);
-    return { base_url: config.PUBLIC_BASE_URL, shops };
+    const on = await adminDb(prisma.$queryRaw<FeatureRow[]>`SELECT * FROM admin_features(${a.sid}::uuid, ${a.hash})`);
+    const features = new Map(on.map(({ shop_id, ...f }) => [shop_id, f]));
+    return { base_url: config.PUBLIC_BASE_URL, shops: shops.map((s) => ({ ...s, features: features.get(s.id) ?? { pickup: false, table_ring: false, open_pickup: 0 } })) };
   });
 
   app.get("/admin/api/actions", guard, async (req) => {
@@ -100,6 +105,17 @@ export async function adminShopRoutes(app: FastifyInstance): Promise<void> {
     publish(id, { type: "shop.updated" });
     req.log.warn({ shop_id: id, tier }, "admin changed a plan");
     return { tier };
+  });
+
+  /** The only way to switch these: the app's database role may not write either column. */
+  app.put("/admin/api/shops/:id/features/:feature", guard, async (req) => {
+    const a = adminOf(req);
+    const { id, feature } = FeatureParams.parse(req.params);
+    const { on } = z.object({ on: z.boolean() }).parse(req.body);
+    const [r] = await adminDb(prisma.$queryRaw<{ n: number }[]>`SELECT admin_set_feature(${a.sid}::uuid, ${a.hash}, ${id}::uuid, ${feature}, ${on}) AS n`);
+    publish(id, { type: "shop.updated" });
+    req.log.warn({ shop_id: id, feature, on }, "admin switched a feature");
+    return { on, open_orders: r?.n ?? 0 };
   });
 
   /** Same checks as `npm run new-shop`. All or nothing: a bad menu sheet or a taken email adds no restaurant. */

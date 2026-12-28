@@ -13,11 +13,12 @@ import type { PickupOrderBody } from "./schemas.js";
  */
 export const newToken = () => randomBytes(12).toString("base64url");
 
-/** The shop's pickup settings, or null when the operator has not turned pickup on. */
-export async function pickupSettings(tx: Tx, shopId: string): Promise<PickupSettings | null> {
-  const s = await tx.pickupSettings.findUnique({ where: { shop_id: shopId } });
-  return s?.enabled ? s : null;
-}
+/**
+ * The shop's settings, or null when it never had pickup or the table ring. `enabled` and `ring_tables` are
+ * the operator's switches (src/admin/shops.ts). Off stops new orders only: open ones are finished as usual,
+ * so everything except placing an order and the owner's settings works without looking at `enabled`.
+ */
+export const pickupSettings = (tx: Tx, shopId: string): Promise<PickupSettings | null> => tx.pickupSettings.findUnique({ where: { shop_id: shopId } });
 
 /** "Dorji 2", "dorji2" and "DORJI-2" are the same name when called out loud. */
 export const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");

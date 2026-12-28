@@ -56,6 +56,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     const found = await findPickup(req.params);
     if (!found) return errorPage(reply, 404, "Not found", "This QR code is no longer in use. Please ask at the counter.");
     const { shop, settings } = found;
+    if (!settings.enabled) return errorPage(reply, 503, shop.name, "Pickup ordering is off right now. Please order at the counter. An order you already sent is still being made.");
     if (shop.status === "suspended") return errorPage(reply, 503, shop.name, "Online ordering is not available right now. Please order at the counter.");
     const customerId = ensureCustomerId(req, reply);
     limitView({ deviceId: customerId, ip: req.ip });
@@ -91,6 +92,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     if (!found) throw notFound("Pickup");
     const { shop, settings } = found;
     if (shop.status === "suspended") throw new AppError("SHOP_SUSPENDED", 403, "This restaurant is not taking orders right now.");
+    if (!settings.enabled) throw new AppError("PICKUP_OFF", 403, "Pickup ordering is off right now. Please order at the counter.");
     const body = PickupOrderBody.parse(req.body);
     const customerId = readCustomerId(req);
     if (!customerId) throw badRequest("Please reload the menu and try again.");
@@ -112,7 +114,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     const found = await withTenant(shopId, async (tx) => ({ o: await loadOrder(tx, p.data.publicId), settings: await pickupSettings(tx, shopId) }));
     const o = found.o;
     if (!o?.pickup) return missing();
-    return sendPage(reply, orderPage(o.shop, { ...o, pickup: o.pickup }, found.settings ? menuPath(o.shop, found.settings) : null));
+    return sendPage(reply, orderPage(o.shop, { ...o, pickup: o.pickup }, found.settings?.enabled ? menuPath(o.shop, found.settings) : null));
   });
 
   app.get("/p/o/:publicId/live", async (req, reply) => pingOrder(req, reply));

@@ -33,6 +33,8 @@ const pay = (id: string, total = "180.00", method = "cash") => step(id, "pay", {
 const page = async (publicId: string) => (await app.inject({ method: "GET", url: `/p/o/${publicId}` })).body;
 const screen = async () => (await app.inject({ method: "GET", url: SCREEN() })).body;
 const settings = (b: object) => call("PATCH", "/owner/pickup", owner, b);
+/** The super admin's switches. How that page sets them, and who may, is in admin.test.ts. */
+const operator = (data: { enabled?: boolean; ring_tables?: boolean }) => ownerDb.pickupSettings.update({ where: { shop_id: S.shopId }, data });
 const tableOrder = async (slug: string, token: string, item_id: string) => {
   const cid = cookieOf(await app.inject({ method: "GET", url: `/m/${slug}/t/${token}` }), "cid");
   return app.inject({ method: "POST", url: `/m/${slug}/t/${token}/orders`, cookies: { cid }, payload: { client_ref: randomUUID(), items: [{ item_id, qty: 1 }] } });
@@ -235,7 +237,7 @@ describe("calling tables", () => {
     assert.doesNotMatch(await see(), /rg-b|audioSession/);
     assert.doesNotMatch(await menu(), /ring-wait/);
     assert.doesNotMatch(await screen(), /Table T1/);
-    await settings({ ring_tables: true });
+    await operator({ ring_tables: true });
     assert.match(await see(), /rg-b/);
     assert.match(await menu(), /ring-wait/); // back on the menu, the tab still watches the waiting order
     const other = await row(await tableOrder(S.slug, table.token, coke)); // a second phone at the same table
@@ -248,7 +250,51 @@ describe("calling tables", () => {
     assert.doesNotMatch(await see(), /id="call"/);
     await move(other.id, "pending", "cancelled");
     assert.equal((await call("POST", `/staff/sessions/${o.session_id}/close`, worker, { payment_method: "cash" })).statusCode, 200);
-    await settings({ ring_tables: false });
+    await operator({ ring_tables: false });
+  });
+});
+
+describe("turned off by the super admin with orders open", () => {
+  it("takes no new pickup order, and every open one is still called, paid and collected", async () => {
+    const later = await placed("Karma"), paid = await placed("Pema"), cid = await phone();
+    assert.equal((await pay(paid.id)).statusCode, 200); // paid already, and not made yet
+    await operator({ enabled: false });
+    assert.equal((await order("Late", { cid })).json().error.code, "PICKUP_OFF");
+    const menu = await app.inject({ method: "GET", url: P() });
+    assert.equal(menu.statusCode, 503);
+    assert.match(menu.body, /order at the counter/);
+    assert.equal((await call("GET", "/owner/pickup/poster", owner)).statusCode, 404);
+    assert.deepEqual((await call("GET", "/owner/pickup", owner)).json(), { enabled: false });
+    const names = (await board()).pickup.orders.filter((o: { status: string }) => o.status === "pending").map((o: { name: string }) => o.name);
+    assert.ok(names.includes("Karma") && names.includes("Pema"), names.join());
+    for (const o of [later, paid]) {
+      assert.equal((await step(o.id, "accept")).statusCode, 200);
+      assert.equal((await ready(o.id)).statusCode, 200);
+      assert.match(await page(o.public_id), /id="call"/);
+      assert.match(await screen(), new RegExp(o === later ? "Karma" : "Pema"));
+    }
+    assert.equal((await pay(later.id)).json().collected, true);
+    assert.equal((await step(paid.id, "collect")).statusCode, 200);
+    for (const o of [later, paid]) assert.doesNotMatch(await page(o.public_id), /id="call"/);
+    await ownerDb.order.updateMany({ where: { shop_id: S.shopId, status: { in: ["pending", "preparing"] } }, data: { status: "served", completed_at: new Date() } });
+    assert.equal("pickup" in (await board()), false, "once all are finished the board is as before");
+    await operator({ enabled: true });
+    assert.equal((await order("Late", { cid })).statusCode, 201);
+  });
+
+  it("a table that is being called when the ring goes off is still called until staff finish", async () => {
+    await operator({ ring_tables: true });
+    const o = await row(await tableOrder(S.slug, table.token, S.itemId));
+    await move(o.id, "pending", "preparing");
+    assert.equal((await ready(o.id)).statusCode, 200);
+    await operator({ ring_tables: false });
+    const see = async () => (await app.inject({ method: "GET", url: `/order/${o.public_id}` })).body;
+    assert.match(await see(), /id="call"/);
+    assert.ok((await board()).pickup.table_calls[o.id]);
+    assert.equal((await call("POST", `/staff/orders/${o.id}/call`, worker)).statusCode, 200);
+    assert.equal((await move(o.id, "preparing", "served")).statusCode, 200);
+    assert.doesNotMatch(await see(), /id="call"/);
+    assert.equal((await call("POST", `/staff/sessions/${o.session_id}/close`, worker, { payment_method: "cash" })).statusCode, 200);
   });
 });
 
@@ -277,13 +323,16 @@ describe("a restaurant without pickup", () => {
     assert.equal((await app.inject({ method: "GET", url: `/p/${N.slug}/pickup-token-000001` })).statusCode, 404);
     assert.equal((await app.inject({ method: "GET", url: `/p/${N.slug}/screen/screen-token-000001` })).statusCode, 404);
     assert.deepEqual((await call("GET", "/owner/pickup", nOwner)).json(), { enabled: false });
-    assert.equal((await call("PATCH", "/owner/pickup", nOwner, { ring_tables: true })).statusCode, 404);
+    assert.equal((await call("PATCH", "/owner/pickup", nOwner, { pay_first: true })).statusCode, 404);
+    assert.equal((await call("PATCH", "/owner/pickup", owner, { ring_tables: true })).statusCode, 400);
+    assert.equal((await call("PATCH", "/owner/pickup", owner, { pay_first: false, ring_tables: true })).statusCode, 400);
     assert.equal((await call("PATCH", "/owner/pickup", owner, { enabled: true })).statusCode, 400);
     assert.equal("pickup" in (await call("GET", "/staff/snapshot", nOwner)).json(), false);
     const o = await tableOrder(N.slug, nTable.token, N.itemId);
     assert.doesNotMatch((await app.inject({ method: "GET", url: `/order/${o.json().public_id}` })).body, /rg-b|audioSession/);
     await assert.rejects(withTenant(N.shopId, (tx) => tx.$executeRaw`INSERT INTO pickup_settings (shop_id, enabled, token, screen_token) VALUES (${N.shopId}::uuid, true, 'x', 'y')`), /permission denied/i);
     await assert.rejects(withTenant(S.shopId, (tx) => tx.$executeRaw`UPDATE pickup_settings SET enabled = false`), /permission denied/i);
+    await assert.rejects(withTenant(S.shopId, (tx) => tx.$executeRaw`UPDATE pickup_settings SET ring_tables = true`), /permission denied/i);
   });
 
   it("one shop cannot touch another shop's pickup orders", async () => {

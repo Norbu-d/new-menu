@@ -34,11 +34,12 @@ export async function saveOperator(db: PrismaClient, rawEmail: string, reset: bo
   }
   const password = newAdminPassword();
   const secret = newTotpSecret();
-  const data = { password_hash: await hashSecret(password), totp_secret: secret, totp_last_step: 0n, active: true };
+  const data = { password_hash: await hashSecret(password), totp_secret: secret, totp_last_step: 0n, wrong_codes: 0, locked_until: null, active: true };
   if (existing) {
     await db.$transaction([
       db.operator.update({ where: { email }, data }),
       db.operatorSession.updateMany({ where: { operator_id: existing.id, revoked_at: null }, data: { revoked_at: new Date() } }),
+      db.operatorAction.create({ data: { operator_id: existing.id, action: "login_reset" } }), // shows on the Activity page
     ]);
   } else await db.operator.create({ data: { email, ...data } });
   return { email, password, secret };

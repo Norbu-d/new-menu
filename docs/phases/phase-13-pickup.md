@@ -14,7 +14,9 @@ A shop can use tables, pickup, or both. Off by default; a shop without it works 
       can quiet it for one minute at a time. Without a connection it falls silent after two minutes.
 - [x] Optional ring for table orders (off by default). The table's bill works as always.
 - [x] Counter screen for a TV: Preparing and Ready names, and the QR code to order.
-- [x] Owner settings: when guests pay, ring for tables, poster, new code, link to the counter screen.
+- [x] Only the super admin switches pickup and the table ring, per restaurant (phase 14). Turning one off stops new
+      orders; open ones are finished as usual.
+- [x] Owner settings: when guests pay, poster, new code, link to the counter screen.
 - [x] A demo that starts with a double click and uses only its own local database.
 
 ## Files
@@ -22,18 +24,16 @@ A shop can use tables, pickup, or both. Off by default; a shop without it works 
 - `src/pickup/guest.ts` -> the pickup menu and the guest's order page. `src/pickup/ring.ts` -> ring and page watcher.
 - `src/pickup/staff.ts`, `src/pickup/board.ts`, `public/staff/pickup.js` -> accept, ready, pay, collect, cancel.
 - `src/pickup/screen.ts` -> counter screen. `src/pickup/owner.ts`, `public/owner/pickup.js` -> settings and poster.
-- `ops/set-pickup.mjs` -> the operator turns pickup on or off for a shop.
 - `demo/start.mjs`, `start-demo.cmd` -> the local demo.
-- `tests/pickup.test.ts` -> 16 tests, including 20 phones asking for one name at the same moment.
+- `tests/pickup.test.ts` -> 18 tests, including 20 phones asking for one name at the same moment.
 
 ## Checked
-- 207 tests green. 161 pages of a table restaurant with 60 days of orders were the same from the release and
+- 213 tests green. 161 pages of a table restaurant with 60 days of orders were the same from the release and
   from this branch. Every screen was clicked through in desktop Chrome at phone, tablet and TV sizes.
 
 ## Remaining
 - [ ] Try the ring on a real iPhone and a real Android phone, with the screen locked too.
 - [ ] Nidup and the client look at the demo and say what to change.
-- [ ] Turn pickup on from the super admin page; today it is a command.
 - [ ] Merge after the waiting release. With `design-and-speed`, expect to look at the staff shell version in
       `public/staff/sw.js`, `public/staff/app.js` and `public/staff/app.css`.
 - [ ] Later, if clients ask: phone notifications for locked phones. On iPhone they work only after the guest

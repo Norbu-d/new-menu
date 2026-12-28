@@ -1,10 +1,12 @@
 // Local demo of pickup orders beside tables. Uses its own database (qrmenu_pickup) in the project's own
 // Docker container, never the live one. Double-click start-demo.cmd, or: node --env-file=.env demo/start.mjs
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { register } from "tsx/esm/api";
 
 const SHOP = "demo-kitchen";
 const PORT = process.env.PORT ?? "3100";
@@ -37,9 +39,14 @@ if (!shop) {
   shop = await db.shop.findUnique({ where: { slug: SHOP } });
 }
 if (!(await db.pickupSettings.findUnique({ where: { shop_id: shop.id } }))) {
-  run(process.execPath, ["ops/set-pickup.mjs", SHOP, "on"], true);
-  await db.pickupSettings.update({ where: { shop_id: shop.id }, data: { ring_tables: true } });
+  const token = () => randomBytes(12).toString("base64url");
+  await db.pickupSettings.create({ data: { shop_id: shop.id, enabled: true, ring_tables: true, token: token(), screen_token: token() } });
 }
+// The demo's super admin gets a new password and code key at every start; both are only on the links page.
+register();
+const { saveOperator } = await import("../src/admin/cli.ts");
+const ADMIN = "admin@demo-kitchen.test";
+const admin = await saveOperator(db, ADMIN, !!(await db.operator.findUnique({ where: { email: ADMIN } })));
 const s = await db.pickupSettings.findUnique({ where: { shop_id: shop.id } });
 const t1 = await db.table.findFirst({ where: { shop_id: shop.id, label: "T1" } });
 await db.$disconnect();
@@ -55,6 +62,12 @@ const lan = await new Promise((done) => {
     done(/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(address) ? address : null);
   });
 });
+/** Shows the code an authenticator app would show, so the demo needs no phone. */
+const CODE_NOW = (secret) => `const bits=[..."${secret}"].map(c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+const key=await crypto.subtle.importKey("raw",new Uint8Array(bits.match(/.{8}/g).map(b=>parseInt(b,2))),{name:"HMAC",hash:"SHA-1"},false,["sign"]);
+async function show(){const now=Date.now()/1000,m=new DataView(new ArrayBuffer(8));m.setUint32(4,Math.floor(now/30));const h=new DataView(await crypto.subtle.sign("HMAC",key,m.buffer));
+c.textContent=String((h.getUint32(h.getUint8(19)&15)&0x7fffffff)%1e6).padStart(6,"0");n.textContent="new one in "+(30-Math.floor(now%30))+" s"}
+show();setInterval(show,1000)`;
 const here = `http://localhost:${PORT}`;
 const link = (href, title, text) => `<a href="${here}${href}" target="_blank"><b>${title}</b><span>${text}</span></a>`;
 writeFileSync(new URL("index.html", import.meta.url), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pickup demo</title>
@@ -65,7 +78,10 @@ ${link(`/p/${SHOP}/screen/${s.screen_token}`, "2. Counter screen", "For a TV. It
 ${link(`/p/${SHOP}/${s.token}`, "3. Guest: pickup order", "Choose food, type a name, send, then tap Test the ring.")}
 ${link(`/m/${SHOP}/t/${t1.token}`, "4. Guest: table T1", "The normal table order. Here its phone rings too.")}
 ${link("/owner/", "5. Owner", "Settings has the pickup choices and the poster to print.")}
+${link("/admin/", "6. Super admin", "Turn pickup and the table ring on or off. Every change is written under Activity.")}
 <p>Owner: <code>owner@demo-kitchen.test</code> password <code>demo-owner-password</code></p>
+<p>Super admin: <code>${admin.email}</code> password <code>${admin.password}</code><br>Code now: <code id="c">...</code> <span id="n"></span><br>On the real page this code is only on your phone. Each code works once.</p>
+<script type="module">${CODE_NOW(admin.secret)}</script>
 <p>${lan ? `To try with a real phone, join the same Wi-Fi and scan the QR code on the counter screen (${lan}). If Windows asks, allow Node.js on private networks.` : "No Wi-Fi address was found, so phones cannot open the demo right now."}</p>`);
 console.log(`\nPickup demo: ${here}\nClose this window to stop it.\n`);
 const server = spawn(tsx[0], [...tsx.slice(1), "src/server.ts"], { cwd: root, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, PORT, PUBLIC_BASE_URL: `http://${lan ?? "localhost"}:${PORT}` } });

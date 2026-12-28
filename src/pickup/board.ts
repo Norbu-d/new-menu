@@ -5,7 +5,7 @@ import { pickupSettings } from "./orders.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
 
-/** The pickup part of the staff board. Null = this shop has no pickup, and its board is as it always was. */
+/** The pickup part of the staff board. Null = nothing here is on or still open, and the board is as it always was. */
 export async function pickupBoard(tx: Tx, shopId: string) {
   const settings = await pickupSettings(tx, shopId);
   if (!settings) return null;
@@ -25,6 +25,8 @@ export async function pickupBoard(tx: Tx, shopId: string) {
     },
   });
   const tableCalls = await tx.orderCall.findMany({ where: { order: { status: "preparing", session: { is_pickup: false } } } });
+  const open = tableCalls.length > 0 || rows.some((r) => r.order.status === "pending" || r.order.status === "preparing");
+  if (!settings.enabled && !settings.ring_tables && !open) return null;
   return {
     pay_first: settings.pay_first,
     ring_tables: settings.ring_tables,

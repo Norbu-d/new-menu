@@ -33,7 +33,7 @@ src/
     ui.ts        serves public/staff (PWA shell: app.js, sw.js, manifest)
     menu.ts      availability toggle; lines.ts  take one dish off an order (D-23)
     counter.ts   counter sale: order + paid bill in one step (D-31)
-  admin/         super admin page: auth.ts, totp.ts, shops.ts, cli.ts (npm run new-admin), D-29
+  admin/         super admin page: auth.ts, totp.ts, shops.ts, cli.ts (npm run new-admin), D-29, D-34
   billing/
     session.ts   close session, compute subtotal/GST/total, mark settled
     compute.ts   the bill arithmetic, shared by receipt and staff board; paymentApps.ts  bank names
@@ -82,7 +82,7 @@ Dockerfile, docker-compose.yml, Caddyfile (VPS), render.yaml (Render + Neon)
   sends order POSTs to `sink/forward.ts` (nothing stored, no session); full is everything above.
   `tiers/gate.ts`: every /owner, /staff route is full-only unless allow-listed (menu, tables, shop, UI).
 - **Pickup path (D-33):** `pickup/` has its own guest pages, staff steps and counter screen, on one hidden table.
-  It uses the same stock, billing and event bus, and adds nothing for a shop without a `pickup_settings` row.
+  It uses the same stock, billing and event bus, and adds nothing for a shop without a `pickup_settings` row. Only `admin/` can switch it (D-34).
 - **Every DB call** for shop data goes through `db/tenant.ts` so RLS sees the right `app.shop_id`.
   A query that bypasses it is a tenancy bug.
 

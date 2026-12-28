@@ -245,3 +245,10 @@ operator turns it on. A name is taken while its order is waiting or cooking and 
 collection; a taken name is refused and the next free one offered. Payment is recorded at pickup, or first
 where the shop chooses so. "Ready" is a call beside the order, not a new status. The ring is a web page, so
 it cannot promise to wake a locked phone; the counter screen is the backup.
+
+**D-34 - Pickup and the table ring are the operator's switches, and the operator's code is checked in the
+database.** Chose switches on the super admin page over an owner setting, because Nidup decides who gets the
+feature. Off stops new orders and lets open ones finish, as with a pause (D-32), over refusing while orders
+are open, because a busy shop would never reach that moment. Chose checking the authenticator code in the
+database over the app, because the app role could read its secret and open a session by itself. Chose asking
+for a new code before changes over shorter sessions: a stolen open session can then look but not change.

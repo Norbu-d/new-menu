@@ -16,23 +16,24 @@ const screenUrl = (shop: Shop, s: PickupSettings) => `${config.PUBLIC_BASE_URL}/
 
 async function load(tx: Tx, shopId: string) {
   const settings = await pickupSettings(tx, shopId);
-  if (!settings) throw notFound("Pickup");
+  if (!settings?.enabled) throw notFound("Pickup");
   return { settings, shop: await tx.shop.findUniqueOrThrow({ where: { id: shopId } }) };
 }
 const view = (shop: Shop, s: PickupSettings) => ({ enabled: true, pay_first: s.pay_first, ring_tables: s.ring_tables, url: pickupUrl(shop, s), screen_url: screenUrl(shop, s) });
 
-/** The owner's own choices. Whether the shop has pickup at all is the operator's (ops/set-pickup.mjs). */
+/** The owner's own choices. Whether the shop has pickup or the table ring is the operator's (D-34). */
 export async function pickupOwnerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/owner/pickup", { preHandler: requireOwner }, async (req) => {
     const { shop_id } = authOf(req);
     return withTenant(shop_id, async (tx) => {
-      if (!(await pickupSettings(tx, shop_id))) return { enabled: false };
+      const s = await pickupSettings(tx, shop_id);
+      if (!s?.enabled) return { enabled: false, ...(s?.ring_tables ? { ring_tables: true, screen_url: screenUrl(await tx.shop.findUniqueOrThrow({ where: { id: shop_id } }), s) } : {}) };
       const { shop, settings } = await load(tx, shop_id);
       return view(shop, settings);
     });
   });
 
-  const change = (shop_id: string, data: { pay_first?: boolean; ring_tables?: boolean; token?: string }) =>
+  const change = (shop_id: string, data: { pay_first?: boolean; token?: string }) =>
     withTenant(shop_id, async (tx) => {
       const { shop } = await load(tx, shop_id);
       const settings = await tx.pickupSettings.update({ where: { shop_id }, data });

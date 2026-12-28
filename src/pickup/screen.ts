@@ -75,7 +75,7 @@ export async function pickupScreenRoutes(app: FastifyInstance): Promise<void> {
       body: `<div class="hd"><span>${esc(shop.name)}</span><button type="button" id="snd">Tap for sound</button></div>
 <main><section class="col"><h2>Preparing</h2>${list(cooking.map((o) => `<div class="p">${who(o)}<small>#${esc(o.short_code)}</small></div>`), "No orders right now")}</section>
 <section class="col rd"><h2>Ready, please collect</h2>${list(ready.map((o) => `<div class="r" data-id="${o.id}" data-n="${o.call!.calls}">${who(o)}<small>#${esc(o.short_code)}</small></div>`), "Your name shows here when it's ready")}</section></main>
-<div class="ft">${await qrSvg(pickupUrl(shop, settings))}<span>Scan to order. We call your name when it's ready.</span><span class="net" role="status">No connection. Trying again.</span></div><script nonce="${nonce}">${SCRIPT}</script>`,
+<div class="ft">${settings.enabled ? `${await qrSvg(pickupUrl(shop, settings))}<span>Scan to order. We call your name when it's ready.</span>` : ""}<span class="net" role="status">No connection. Trying again.</span></div><script nonce="${nonce}">${SCRIPT}</script>`,
     });
   });
 

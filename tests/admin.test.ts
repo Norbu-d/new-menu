@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse, RouteOptions } from "fastify";
 import { requireAdmin } from "../src/admin/auth.js";
 import { addressIn, saveOperator } from "../src/admin/cli.js";
-import { codeForStep, matchCode, stepAt } from "../src/admin/totp.js";
+import { codeForStep, newTotpSecret, stepAt } from "../src/admin/totp.js";
 import { resetLoginLimits } from "../src/auth/loginLimit.js";
 import { prisma } from "../src/db/client.js";
 import { resetRateLimits } from "../src/lib/ratelimit.js";
@@ -33,6 +33,8 @@ const freshCode = async () => {
   return codeForStep(op.secret, stepAt());
 };
 const login = (body: object) => app.inject({ method: "POST", url: "/admin/api/login", payload: body });
+const signIn = async () => (adm = cookieOf(await login({ email, password: op.password, code: await freshCode() }), "adm")!);
+const wrongCode = async () => { const c = codeForStep(op.secret, stepAt() + 5000); return [-1, 0, 1, 2].some((d) => codeForStep(op.secret, stepAt() + d) === c) ? "000000" : c; };
 const call = (method: InjectOptions["method"], url: string, payload?: object, cookie = adm) =>
   app.inject({ method, url: `/admin/api/${url}`, cookies: { adm: cookie }, ...(payload ? { payload } : {}) });
 const ownerLogin = (e: string, password: string) => app.inject({ method: "POST", url: "/auth/owner/login", payload: { email: e, password } });
@@ -66,14 +68,21 @@ after(async () => {
 });
 
 describe("authenticator codes", () => {
-  it("match the RFC 6238 test values and allow one step of clock drift", () => {
+  it("match the RFC 6238 test values, here and in the database, and allow one step of clock drift", async () => {
     const rfc = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     assert.equal(codeForStep(rfc, stepAt(59_000)), "287082");
     assert.equal(codeForStep(rfc, stepAt(1111111109_000)), "081804");
     assert.equal(codeForStep(rfc, stepAt(20000000000_000)), "353130");
-    const now = 1_700_000_000_000;
-    assert.equal(matchCode(rfc, codeForStep(rfc, stepAt(now) - 1), now), stepAt(now) - 1);
-    assert.equal(matchCode(rfc, codeForStep(rfc, stepAt(now) - 2), now), null);
+    const inDb = async (secret: string, code: string, step: number) => (await ownerDb.$queryRaw<{ s: bigint | null }[]>`SELECT admin_code_step(${secret}, ${code}, ${step}::bigint) AS s`)[0]!.s;
+    assert.equal(await inDb(rfc, "287082", stepAt(59_000)), BigInt(stepAt(59_000)));
+    assert.equal(await inDb(rfc, "353130", stepAt(20000000000_000)), BigInt(stepAt(20000000000_000)));
+    const now = stepAt(1_700_000_000_000);
+    assert.equal(await inDb(rfc, codeForStep(rfc, now - 1), now), BigInt(now - 1));
+    assert.equal(await inDb(rfc, codeForStep(rfc, now - 2), now), null);
+    for (let i = 0; i < 40; i++) { // the two sides agree for any secret
+      const secret = newTotpSecret();
+      assert.equal(await inDb(secret, codeForStep(secret, now + i), now + i), BigInt(now + i));
+    }
   });
 });
 
@@ -113,11 +122,66 @@ describe("who gets in", () => {
     const c = (ok.cookies as { name: string; httpOnly?: boolean; sameSite?: string; path?: string }[]).find((x) => x.name === "adm")!;
     assert.deepEqual([c.httpOnly, c.sameSite, c.path], [true, "Strict", "/admin"]);
     assert.equal((await login({ email, password: op.password, code })).statusCode, 401, "replayed code");
+    await signIn();
   });
 
   it("pauses after 10 wrong tries, even with the right details", async () => {
     for (let i = 0; i < 10; i++) await login({ email, password: "wrong", code: "123456" });
     assert.equal((await login({ email, password: op.password, code: await freshCode() })).statusCode, 429);
+  });
+
+  it("a new sign-in ends the one before it, and says what happened since the last one", async () => {
+    const before = adm;
+    await login({ email, password: op.password, code: await wrongCode() });
+    const r = await login({ email, password: op.password, code: await freshCode() });
+    assert.equal((await call("GET", "me", undefined, before)).statusCode, 401);
+    const { news } = r.json();
+    assert.deepEqual([news.wrong_codes, news.ended_other], [1, 1]);
+    assert.ok(news.previous_at);
+    adm = cookieOf(r, "adm")!;
+  });
+
+  it("five wrong codes pause the login for 15 minutes, also after a restart; a wrong password uses none of them", async () => {
+    for (let i = 0; i < 5; i++) await login({ email, password: "wrong", code: "123456" });
+    assert.equal((await ownerDb.operator.findUniqueOrThrow({ where: { email } })).wrong_codes, 0);
+    for (let i = 0; i < 5; i++) assert.equal((await login({ email, password: op.password, code: await wrongCode() })).statusCode, 401);
+    resetLoginLimits(); // what a restart does to the counts kept in memory
+    assert.equal((await login({ email, password: op.password, code: await freshCode() })).statusCode, 401, "right code, still paused");
+    assert.equal((await call("GET", "me")).statusCode, 200, "someone else's guesses do not sign out the open session");
+    await ownerDb.operator.update({ where: { email }, data: { locked_until: new Date(Date.now() - 1000) } });
+    await signIn();
+    assert.equal((await call("GET", "me")).statusCode, 200);
+    assert.ok((await ownerDb.operatorAction.count({ where: { operator: { email }, action: "wrong_code" } })) >= 5);
+  });
+
+  it("every change needs a code from the last 10 minutes; looking and unlocking a tablet do not", async () => {
+    const stale = () => ownerDb.operatorSession.updateMany({ where: { operator: { email }, revoked_at: null }, data: { confirmed_at: new Date(Date.now() - 11 * 60_000) } });
+    await stale();
+    const owner = await ownerDb.user.findFirstOrThrow({ where: { shop_id: S.shopId, role: "owner" } });
+    const changes: ["POST" | "PUT", string, object][] = [
+      ["POST", `shops/${S.shopId}/owners/${owner.id}/reset-password`, {}], ["POST", `shops/${S.shopId}/reset-pin`, {}], ["PUT", `shops/${S.shopId}/paused`, { paused: true }],
+      ["PUT", `shops/${S.shopId}/tier`, { tier: "sink" }], ["PUT", `shops/${S.shopId}/features/pickup`, { on: true }], ["PUT", `shops/${S.shopId}/features/table_ring`, { on: true }],
+      ["POST", "shops", { name: `Stale ${tag}`, owner_email: `stale-${tag}@test.local`, tables: 1 }],
+    ];
+    const writes = routes.filter((r) => r.url.startsWith("/admin/api/shops") && !["GET", "HEAD"].includes(String(r.method)));
+    // The two features share a route, and unlock-tablets is the one that needs no code.
+    assert.equal(writes.length, changes.length, "add a new write route to this list");
+    for (const [m, url, body] of changes) assert.equal((await call(m, url, body)).json().error?.code, "CONFIRM_CODE", url);
+    assert.equal((await ownerDb.shop.findUniqueOrThrow({ where: { id: S.shopId } })).status, "active");
+    assert.equal(await ownerDb.shop.count({ where: { name: `Stale ${tag}` } }), 0);
+    for (const url of ["shops", "actions", "me"]) assert.equal((await call("GET", url)).statusCode, 200);
+    assert.equal((await call("POST", `shops/${S.shopId}/unlock-tablets`)).statusCode, 200);
+
+    assert.equal((await call("POST", "confirm", { code: await wrongCode() })).json().error.code, "WRONG_CODE");
+    assert.equal((await call("PUT", `shops/${S.shopId}/tier`, { tier: "sink" })).statusCode, 403);
+    assert.equal((await call("POST", "confirm", { code: await freshCode() })).statusCode, 200);
+    assert.equal((await call("PUT", `shops/${S.shopId}/tier`, { tier: "sink" })).statusCode, 200);
+    assert.equal((await call("PUT", `shops/${S.shopId}/tier`, { tier: "full" })).statusCode, 200);
+
+    for (let i = 0; i < 5; i++) assert.equal((await call("POST", "confirm", { code: await wrongCode() })).statusCode, 400);
+    assert.equal((await call("GET", "me")).statusCode, 401, "guessing the code here signs this session out");
+    await ownerDb.operator.update({ where: { email }, data: { locked_until: null } });
+    await signIn();
   });
 
   it("refuses a write sent from another site", async () => {
@@ -140,16 +204,28 @@ describe("who gets in", () => {
     await ownerDb.operatorSession.update({ where: { id: row(old) }, data: { expires_at: new Date(Date.now() - 1000) } });
     assert.equal((await call("GET", "shops", undefined, old)).statusCode, 401);
     await assert.rejects(saveOperator(ownerDb, email, false), /already has an admin login/);
+    await signIn();
+    await ownerDb.operator.update({ where: { email }, data: { locked_until: new Date(Date.now() + 600_000) } });
     op = await saveOperator(ownerDb, email, true);
     assert.equal((await call("GET", "me")).statusCode, 401, "reset signs everyone out");
-    adm = await fresh();
+    assert.equal((await lastAction()).action, "login_reset");
+    adm = await fresh(); // the reset also ends a pause
+    assert.equal((await call("GET", "me")).statusCode, 200);
   });
 
   it("the app's database role cannot touch the tables, or call a function without a live session", async () => {
     for (const t of ["operators", "operator_sessions", "operator_actions"]) {
       await assert.rejects(prisma.$queryRawUnsafe(`SELECT * FROM ${t}`), /permission denied/, t);
     }
-    await assert.rejects(prisma.$queryRaw`SELECT admin_require(${randomUUID()}::uuid, 'x')`, /permission denied/);
+    const operator = await ownerDb.operator.findUniqueOrThrow({ where: { email } });
+    for (const f of [`admin_require('${randomUUID()}'::uuid, 'x')`, `admin_require_fresh('${randomUUID()}'::uuid, 'x')`, `admin_use_code('${operator.id}'::uuid, '1')`, "admin_code_step('A', '1', 1::bigint)"]) {
+      await assert.rejects(prisma.$queryRawUnsafe(`SELECT ${f}`), /permission denied/, f);
+    }
+    // Someone who can run SQL as the app still needs the phone: no secret to read, and no session without a code.
+    const [seen] = await prisma.$queryRawUnsafe<object[]>(`SELECT * FROM admin_login_candidate('${email}')`);
+    assert.deepEqual(Object.keys(seen!).sort(), ["id", "password_hash"]);
+    const [opened] = await prisma.$queryRawUnsafe<{ ok: boolean }[]>(`SELECT admin_open_session('${operator.id}'::uuid, '${await wrongCode()}', '${randomUUID()}'::uuid, 'x', 60) AS ok`);
+    assert.equal(opened!.ok, false);
     const fns = await ownerDb.$queryRaw<{ name: string; args: string; definer: boolean; pub: boolean }[]>`
       SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args, p.prosecdef AS definer,
              EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0) AS pub
@@ -157,7 +233,7 @@ describe("who gets in", () => {
     assert.ok(fns.length >= 12);
     assert.ok(fns.every((f) => f.definer && !f.pub));
     const fake: Record<string, string> = { uuid: `'${S.shopId}'`, text: "'full'", boolean: "true", integer: "5" };
-    for (const f of fns.filter((x) => !["admin_require", "admin_login_candidate", "admin_open_session", "admin_sign_out"].includes(x.name))) {
+    for (const f of fns.filter((x) => !["admin_require", "admin_require_fresh", "admin_use_code", "admin_code_step", "admin_login_candidate", "admin_open_session", "admin_sign_out"].includes(x.name))) {
       const args = f.args.split(", ").map((a) => { const t = a.split(" ").slice(1).join(" "); return `${fake[t]}::${t}`; });
       await assert.rejects(prisma.$queryRawUnsafe(`SELECT 1 FROM (SELECT ${f.name}(${args.join(", ")})) x`), /ADMIN_SIGNED_OUT/, f.name);
     }
@@ -270,6 +346,33 @@ describe("what it can do", () => {
     assert.equal((await call("PUT", `shops/${randomUUID()}/tier`, { tier: "full" })).statusCode, 404);
   });
 
+  it("switches pickup and the table ring for a restaurant, only on the full plan, and logs each change once", async () => {
+    const put = (feature: string, on: boolean, id = S.shopId) => call("PUT", `shops/${id}/features/${feature}`, { on });
+    const listed = async () => (await call("GET", "shops")).json().shops.find((x: { id: string }) => x.id === S.shopId).features;
+    assert.deepEqual(await listed(), { pickup: false, table_ring: false, open_pickup: 0 });
+    assert.equal((await put("pickup", true)).statusCode, 200);
+    const one = await ownerDb.pickupSettings.findUniqueOrThrow({ where: { shop_id: S.shopId } });
+    assert.match(one.token, /^[A-Za-z0-9_-]{16}$/);
+    assert.notEqual(one.token, one.screen_token);
+    assert.equal((await app.inject({ method: "GET", url: `/p/${S.slug}/${one.token}` })).statusCode, 200);
+    assert.deepEqual(await listed(), { pickup: true, table_ring: false, open_pickup: 0 });
+    assert.equal((await put("table_ring", true)).statusCode, 200);
+    const n = () => ownerDb.operatorAction.count({ where: { target_shop_id: S.shopId, action: { startsWith: "feature_" } } });
+    assert.equal(await n(), 2);
+    await put("table_ring", true);
+    assert.equal(await n(), 2, "a repeated tap changes and logs nothing");
+    await put("pickup", false);
+    await put("pickup", true);
+    assert.equal((await ownerDb.pickupSettings.findUniqueOrThrow({ where: { shop_id: S.shopId } })).token, one.token, "the printed code works again");
+    for (const f of ["pickup", "table_ring"]) assert.equal((await put(f, false)).statusCode, 200);
+    assert.deepEqual((await lastAction()).detail, { feature: "table_ring", open_orders: 0 });
+    assert.equal((await put("everything", true)).statusCode, 400);
+    assert.equal((await put("pickup", true, randomUUID())).statusCode, 404);
+    await call("PUT", `shops/${S.shopId}/tier`, { tier: "menu_only" });
+    assert.equal((await put("pickup", true)).json().error.code, "NOT_FULL");
+    await call("PUT", `shops/${S.shopId}/tier`, { tier: "full" });
+  });
+
   it("adds a restaurant that works, and adds nothing when a check fails", async () => {
     const body = { name: `Admin Made ${tag}`, owner_email: `New-${tag}@Test.local`, tables: 2, menu_csv: "section,dish,price,veg\nMains,Ema Datshi,180,yes\n" };
     const count = () => ownerDb.shop.count();
@@ -301,7 +404,7 @@ describe("what it can do", () => {
   it("logged every action, with no password, PIN or hash in the log", async () => {
     const rows = await ownerDb.operatorAction.findMany({ where: { operator: { email } } });
     const kinds = new Set(rows.map((r) => r.action));
-    for (const k of ["sign_in", "reset_owner_password", "reset_staff_pin", "unlock_tablets", "pause", "resume", "change_plan", "add_restaurant"]) assert.ok(kinds.has(k), k);
+    for (const k of ["sign_in", "reset_owner_password", "reset_staff_pin", "unlock_tablets", "pause", "resume", "change_plan", "add_restaurant", "wrong_code", "login_reset", "feature_on", "feature_off"]) assert.ok(kinds.has(k), k);
     const text = JSON.stringify(rows.map((r) => r.detail));
     assert.ok(!text.includes(S.ownerPassword) && !text.includes(`"${S.pin}"`) && !/argon2|password|"pin"/.test(text));
     assert.equal((await call("GET", "actions")).json().actions.length, Math.min(100, rows.length));

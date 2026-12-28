@@ -18,4 +18,4 @@ export const OrderParams = z.object({ id: z.string().uuid() });
 export const CancelBody = z.object({ reason: z.string().trim().min(3, "A reason is required to cancel an order").max(200) });
 /** `expected_total`: what staff asked the guest for. Refused if the bill has changed since. */
 export const PayBody = z.intersection(CloseBody, z.object({ expected_total: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) }));
-export const SettingsBody = z.strictObject({ pay_first: z.boolean().optional(), ring_tables: z.boolean().optional() });
+export const SettingsBody = z.strictObject({ pay_first: z.boolean() });

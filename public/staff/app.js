@@ -299,7 +299,7 @@
     el.appendChild(ul);
     var acts = h("div", { cls: "acts" });
     if (st === "pending") acts.appendChild(h("button", { type: "button", cls: "go", text: "Accept", on: { click: function () { act(o, "preparing"); } } }));
-    if (st === "preparing" && S.snap.pickup && S.snap.pickup.ring_tables && !e.queued) P.tableActs(o, acts, function () { act(o, "served"); });
+    if (st === "preparing" && S.snap.pickup && (S.snap.pickup.ring_tables || P.readyAt(o)) && !e.queued) P.tableActs(o, acts, function () { act(o, "served"); });
     else if (st === "preparing") acts.appendChild(h("button", { type: "button", cls: "serve", text: "Served", on: { click: function () { act(o, "served"); } } }));
     acts.appendChild(h("button", { type: "button", cls: "more", "aria-label": "More for order " + o.short_code, text: "⋯", on: { click: function () { askReason(o); } } }));
     el.appendChild(acts);

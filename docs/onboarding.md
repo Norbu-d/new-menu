@@ -51,7 +51,7 @@ Refused on purpose: an email that already owns another restaurant (owner login i
 
 ## The super admin page
 
-`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan and pauses a restaurant. It has its own login, made from the command line by whoever holds the database address:
+`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan, pauses a restaurant, and switches pickup orders and the table ring on or off. A change asks for a new code from your phone when the last one is older than 10 minutes. Signing in on another browser signs the first one out. It has its own login, made from the command line by whoever holds the database address:
 
     npm run new-admin -- --email you@example.bt --live
     npm run new-admin -- --email you@example.bt --live --reset     # lost the password or the phone
@@ -62,7 +62,7 @@ It prints a password, a QR code for an authenticator app and the same code as a 
 
 **An owner forgot the password:** check it is really the owner (call the number you know), then `/admin/` -> Reset owner password, and send the new one privately. It also clears the pause after 10 wrong tries on that email. If the same internet connection had 20 wrong tries, wait up to 15 minutes.
 
-**You lost the admin password or phone:** run the second command. The old password, the old phone's codes and open admin sessions stop at once. The way back in is your Neon account, so give that a strong password, two-step sign-in and its own recovery codes.
+**You lost the admin password or phone:** run the second command. The old password, the old phone's codes and open admin sessions stop at once, and a pause after wrong codes ends. The way back in is your Neon account, so give that a strong password, two-step sign-in and its own recovery codes.
 
 ## On the VPS
 
