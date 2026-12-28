@@ -4,7 +4,7 @@ import { formatNu } from "../lib/money.js";
 import type { SessionView } from "../orders/sessionView.js";
 import { CART_SCRIPT } from "./cartScript.js";
 import { BOOK_SCRIPT, BOOK_CSS } from "./bookScript.js";
-import { dishPhoto } from "./photos.js";
+import { dishPhoto, photoColor } from "./photos.js";
 import { imageUrl } from "../media/images.js";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -88,10 +88,9 @@ export const MENU_CSS = `
 .search{margin:14px 0 0;display:flex;align-items:center;gap:10px;background:var(--soft);border:1px solid transparent;border-radius:16px;padding:0 16px;transition:border-color .2s,background .2s,box-shadow .2s}
 .search:focus-within{background:#fff;border-color:var(--red);box-shadow:0 0 0 4px rgba(229,37,42,.12)}
 .search svg{width:18px;height:18px;color:var(--muted);flex:none}.search input{flex:1;border:0;outline:0;font:inherit;padding:13px 0;background:transparent;color:var(--ink);min-width:0}
-.hero{position:relative;overflow:hidden;margin:12px 0 0;border-radius:20px;padding:16px 18px;color:#fff;background:radial-gradient(120% 140% at 100% 0,#3A1416 0,transparent 55%),linear-gradient(135deg,#1B1B21,#2B2B33);box-shadow:0 18px 40px rgba(20,20,23,.25);animation:rise .5s var(--ease) both}
+.hero{position:relative;overflow:hidden;margin:12px 0 0;border-radius:20px;padding:16px 18px;color:#fff;background:radial-gradient(120% 140% at 100% 0,#3A1416 0,transparent 55%),linear-gradient(135deg,#1B1B21,#2B2B33);box-shadow:0 18px 40px rgba(20,20,23,.25);}
 .hero::before{content:"";position:absolute;right:-30px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(229,37,42,.55),transparent 65%)}
-.hero-ph{position:absolute;right:-14px;top:50%;width:96px;height:96px;margin-top:-48px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.1);box-shadow:0 22px 44px rgba(0,0,0,.5);animation:spin-in .8s var(--ease) both}
-@keyframes spin-in{from{opacity:0;transform:rotate(-25deg) scale(.85)}}
+.hero-ph{position:absolute;right:-14px;top:50%;width:96px;height:96px;margin-top:-48px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.1);box-shadow:0 22px 44px rgba(0,0,0,.5)}
 .hero.has-ph{padding-right:96px}
 .hero.has-cover{min-height:120px;display:flex;flex-direction:column;justify-content:flex-end}
 .hero.has-cover::before{display:none}
@@ -111,7 +110,7 @@ export const MENU_CSS = `
 .srow{display:flex;gap:8px;margin-top:14px}.srow .search{flex:1;min-width:0;margin:0}
 .vegt{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:16px;padding:0 14px;font:600 .88rem var(--font);color:var(--ink2);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .vegt[aria-pressed="true"]{background:#ECF7EF;border-color:#BFE3C9;color:#166534}
-.tabs{position:sticky;top:0;z-index:6;margin:18px -16px 0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 16px -12px rgba(20,20,23,.18)}
+.tabs{position:sticky;top:0;z-index:6;margin:12px -16px 0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 16px -12px rgba(20,20,23,.18)}
 .tabs-in{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 16px;max-width:792px;margin:0 auto;overscroll-behavior-x:contain}
 .tabs-in::-webkit-scrollbar{display:none}
 .tab{flex:none;display:flex;align-items:center;gap:8px;padding:4px 15px 4px 4px;border-radius:999px;background:var(--soft);color:var(--ink2);text-decoration:none;font-weight:650;font-size:.9rem;transition:background .25s,color .25s,box-shadow .25s}
@@ -121,16 +120,14 @@ export const MENU_CSS = `
 .tab:active{transform:scale(.96)}
 .cat{scroll-margin-top:62px;margin-top:4px}
 .cat:last-of-type{min-height:calc(100vh - 170px)}
-.ch{display:flex;justify-content:space-between;align-items:baseline;margin:18px 2px 12px}
+.ch{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 10px}
 .ch h2{font:italic 900 1.25rem/1.2 var(--display);letter-spacing:-.015em;margin:0}.ch span{font-size:.82rem;color:var(--muted);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(min-width:620px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.it{min-width:0;background:#fff;border:1px solid var(--line);border-radius:20px;padding:8px 8px 12px;display:flex;flex-direction:column;position:relative;box-shadow:0 6px 18px rgba(20,20,23,.05);transition:box-shadow .25s,border-color .25s,transform .25s var(--ease);animation:rise .5s var(--ease) both}
-.grid .it:nth-child(2){animation-delay:.05s}.grid .it:nth-child(3){animation-delay:.1s}.grid .it:nth-child(4){animation-delay:.15s}.grid .it:nth-child(n+5){animation-delay:.2s}
-.it.in{border-color:var(--red);box-shadow:0 10px 26px rgba(229,37,42,.16)}
-.tile{height:112px;border-radius:14px;overflow:hidden;position:relative;display:flex;align-items:flex-end}
-.tile.ph{background:var(--soft)}.tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s var(--ease)}
-.it:hover .tile img,.it.in .tile img{transform:scale(1.05)}
+.it{min-width:0;background:#fff;border:1px solid var(--line);border-radius:20px;padding:8px 8px 12px;display:flex;flex-direction:column;position:relative;box-shadow:0 6px 18px rgba(20,20,23,.05);transition:border-color .2s}
+.it.in{border-color:var(--red);box-shadow:0 0 0 1px var(--red),0 6px 18px rgba(20,20,23,.05)}
+.tile{height:124px;border-radius:14px;overflow:hidden;position:relative;display:flex;align-items:flex-end}
+.tile.ph{background:var(--soft)}.tile img{width:100%;height:100%;object-fit:cover;display:block;}
 .tile b{font:italic 900 3.5rem/.78 var(--display);letter-spacing:-.05em;margin:0 0 -6px -2px;white-space:nowrap;transform:skewX(-4deg)}
 .t0{background:#F3F4F6;color:#1F1F25}.t1{background:#FDECEC;color:#D62027}.t2{background:#EEF2F7;color:#334155}
 .t3{background:#FFF3E3;color:#C2410C}.t4{background:#ECF7EF;color:#15803D}.t5{background:#F4F1EC;color:#57534E}
@@ -140,13 +137,14 @@ export const MENU_CSS = `
 .sub{display:flex;align-items:center;gap:6px;margin:3px 4px 0;font-size:.76rem;color:var(--muted)}
 .veg{width:12px;height:12px;border-radius:3px;border:1.5px solid var(--leaf);display:grid;place-items:center;flex:none}
 .veg::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--leaf)}.veg.nv{border-color:var(--red)}.veg.nv::after{background:var(--red)}
-.ft{display:flex;align-items:center;justify-content:space-between;margin:auto 4px 0;padding-top:10px;gap:6px;flex-wrap:wrap}.ft .qty{margin-left:auto}
+.ft{display:flex;align-items:center;justify-content:space-between;margin:auto 4px 0;padding-top:6px;gap:6px;flex-wrap:wrap}
 .pr{font:800 1.02rem var(--display);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .qty{display:flex;align-items:center;gap:2px;border-radius:12px;transition:background .2s}
-.qty button{width:34px;height:34px;border-radius:11px;border:0;background:var(--ink);color:#fff;font:700 1.15rem/1 var(--display);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 14px rgba(20,20,23,.22);transition:transform .12s var(--ease),background .2s}
+.it .qty{position:absolute;right:14px;top:82px}
+.qty button{width:44px;height:44px;border-radius:11px;border:0;background:var(--ink);color:#fff;font:700 1.15rem/1 var(--display);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 14px rgba(20,20,23,.22);transition:transform .12s var(--ease),background .2s}
 .qty button:active{transform:scale(.86)}
-.qty .q,.qty [data-d="-1"]{display:none}.in .qty{background:var(--soft);padding:2px}.in .qty .q,.in .qty [data-d="-1"]{display:grid}
-.in .ft .qty button{width:28px;height:28px;border-radius:9px;font-size:1rem}.in .qty button:last-child{background:var(--red);box-shadow:none}
+.qty .q,.qty [data-d="-1"]{display:none}.in .qty{background:#fff;padding:3px;border-radius:14px;box-shadow:0 4px 14px rgba(20,20,23,.22)}#lines .in .qty,#lines .qty{background:var(--soft);box-shadow:none}.in .qty .q,.in .qty [data-d="-1"]{display:grid}
+.in .qty button{width:40px;height:40px}.it.in .qty{right:11px;top:81px}.in .qty button:last-child{background:var(--red);box-shadow:none}
 .in .qty [data-d="-1"]{background:#fff;color:var(--ink);box-shadow:none}.q{min-width:1.3em;text-align:center;font-weight:800;place-items:center;font-size:.92rem}
 .so{opacity:.55}.so .tile{filter:grayscale(1)}.tag{font-size:.74rem;font-weight:700;color:var(--muted);background:var(--soft);border-radius:8px;padding:4px 8px}
 .credit{text-align:center;font-size:.78rem;margin:28px 0 0}.credit a{color:var(--muted)}
@@ -181,7 +179,6 @@ export const MENU_CSS = `
 .stot{display:flex;justify-content:space-between;font:italic 900 1.2rem var(--display);padding:12px 0 6px}
 #err{color:var(--red);font-weight:600;margin:0 0 8px}#err:empty{display:none}#send{width:100%;padding:16px;font-size:1.05rem}
 body.lock{overflow:hidden}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}
 @keyframes pop{from{transform:scale(.4)}}
@@ -218,10 +215,12 @@ export function renderMenu(a: {
 }): { title: string; css: string; body: string } {
   const { shop, table } = a;
   // The owner's own photo first, then a bundled stock photo matched by name, else none (a tile).
-  const photoOf = (it: MenuItem) => imageUrl(shop.slug, it.photo_id) ?? dishPhoto(it.name);
+  const photoOf = (it: MenuItem) => imageUrl(shop.slug, it.photo_id, 400) ?? dishPhoto(it.name);
   const logo = a.branding?.logo ?? null;
   const cover = a.branding?.cover ?? null;
   const canOrder = shop.tier !== "menu_only";
+  // The first photos on screen are asked for at once; the rest wait until they are nearly in view.
+  const EAGER = 4;
   const best = new Set(a.best ?? []);
   const fresh = new Set(a.fresh ?? []);
   const cats = new Map<string, MenuItem[]>();
@@ -243,7 +242,7 @@ export function renderMenu(a: {
           const sub = `<span class="sub"><span class="veg${it.is_veg ? "" : " nv"}" aria-hidden="true"></span>${it.is_veg ? "Veg" : "Non-veg"}</span>`;
           const photo = photoOf(it);
           const tile = photo
-            ? `<div class="tile ph"><img src="${photo}" alt="" width="480" height="360" loading="lazy" decoding="async"></div>`
+            ? `<div class="tile ph"${photoColor(photo) ? ` style="background:${photoColor(photo)}"` : ""}><img src="${photo}" alt="" width="400" height="300"${ci === 0 && ii < EAGER ? ` fetchpriority="high"` : ` loading="lazy"`} decoding="async"></div>`
             : `<div class="tile ${tint}" aria-hidden="true"><b>${esc(tileWord(it.name))}</b></div>`;
           const desc = it.description ? `<p class="ds">${esc(it.description)}</p>` : "";
           const info = `${tile}${badge}<div class="nm">${esc(it.name)}${dz}</div>${desc}${sub}`;
@@ -294,9 +293,9 @@ ${shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff a
   // With a cover photo, it fills the banner instead.
   const heroPhoto = cover ? null : [...a.items.filter((i) => best.has(i.id)), ...a.items].map(photoOf).find(Boolean);
   const heroArt = cover
-    ? `<img class="hero-cover" src="${cover}" alt="" width="1280" height="640" fetchpriority="high">`
+    ? `<img class="hero-cover" src="${cover}?w=800" alt="" width="800" height="400" fetchpriority="high">`
     : heroPhoto
-      ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="480" height="360">`
+      ? `<img class="hero-ph" src="${heroPhoto}" alt="" width="400" height="300">`
       : HERO_ART;
   const hero = `<section class="hero${cover ? " has-cover" : heroPhoto ? " has-ph" : ""}">${heroArt}<h1 class="hl">Welcome to <em>Table ${esc(table.label)}</em></h1><p class="hs">${esc(heroSub)}</p></section>`;
   const brand = logo ? `<span class="brand"><img class="logo" src="${logo}" alt="" width="40" height="40"><span class="wm">${wordmark(shop.name)}</span></span>` : `<span class="wm">${wordmark(shop.name)}</span>`;

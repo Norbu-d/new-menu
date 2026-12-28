@@ -7,7 +7,7 @@
 .adm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .adm-top p{margin:4px 0 0}
 .adm-top nav{display:flex;gap:8px;flex-wrap:wrap}
-.adm-top nav .on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.adm-top nav .on,.adm-top nav .on:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
 .shop-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .shop-h h2{margin:0;overflow-wrap:anywhere}
 .shop-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 20px;margin:14px 0}
@@ -26,5 +26,6 @@
 .adm-form .full{grid-column:1/-1}
 .adm-login input,.adm-form input:not([type=checkbox]),.adm-form select,.find,.dlg select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:44px}
 .find{margin-bottom:16px}
+@media(max-width:560px){.shop-f{grid-template-columns:repeat(2,minmax(0,1fr))}.shop-f > :first-child{grid-column:1/-1}.adm-top nav{width:100%}.adm-top nav .btn{flex:1 1 40%}}
 .log td{vertical-align:top}
 .dlg select{margin-top:14px}

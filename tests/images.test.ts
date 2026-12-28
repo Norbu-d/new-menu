@@ -67,7 +67,13 @@ describe("dish photos", () => {
     assert.equal(meta.exif, undefined);
     assert.ok(img.rawPayload.length < 60_000, `${img.rawPayload.length} bytes`);
 
-    assert.ok((await menuPage()).includes(`/m/${A.slug}/img/${id}`), "the menu shows the owner's photo");
+    assert.ok((await menuPage()).includes(`/m/${A.slug}/img/${id}?w=400`), "the menu shows a small copy of the owner's photo");
+    for (let i = 0; i < 2; i++) { // made once, then served from memory
+      const small = await app.inject({ method: "GET", url: `/m/${A.slug}/img/${id}?w=400` });
+      assert.equal((await sharp(small.rawPayload).metadata()).width, 400);
+      assert.ok(small.rawPayload.length < img.rawPayload.length);
+      assert.equal((await app.inject({ method: "GET", url: `/m/${B.slug}/img/${id}?w=400` })).statusCode, 404, "another shop's address never serves it");
+    }
   });
 
   it("replaces the old photo, and removing it goes back to no photo", async () => {
@@ -121,7 +127,7 @@ describe("logo, cover and descriptions", () => {
 
     const page = await menuPage();
     assert.ok(page.includes(`class="logo" src="${logo.json().logo}"`));
-    assert.ok(page.includes(`class="hero-cover" src="${cover2}"`));
+    assert.ok(page.includes(`class="hero-cover" src="${cover2}?w=800"`));
 
     assert.equal((await app.inject({ method: "DELETE", url: "/owner/shop/cover", headers: bearer(ownerA) })).statusCode, 204);
     assert.ok(!(await menuPage()).includes('class="hero-cover"'));

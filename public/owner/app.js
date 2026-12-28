@@ -40,12 +40,14 @@
   }
   function nu(v) { var n = Number(v); return "Nu " + n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
   function time(iso) { return new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Thimphu", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  function shortDate(d) { return new Date(d + "T00:00:00+06:00").toLocaleDateString("en-GB", { timeZone: "Asia/Thimphu", day: "numeric", month: "short" }); }
+  function monthName(m) { return new Date(m + "-01T00:00:00+06:00").toLocaleDateString("en-GB", { timeZone: "Asia/Thimphu", month: "long", year: "numeric" }); }
   function longDate(d) { return new Date(d + "T00:00:00+06:00").toLocaleDateString("en-GB", { timeZone: "Asia/Thimphu", weekday: "long", day: "numeric", month: "long" }); }
   function errMsg(r, d) { return (r.body && r.body.error && r.body.error.message) || d; }
   function table(head, rows, empty, cls) {
     if (!rows.length) return h("p", { cls: "muted", text: empty || "Nothing here yet." });
     var t = h("table"), tr = h("tr");
-    head.forEach(function (c) { tr.appendChild(h("th", { cls: /^#|Nu|qty|rate|Orders|Value|Count|Accepted|Served|Cancelled/i.test(c) ? "n" : "", text: c })); });
+    head.forEach(function (c) { tr.appendChild(h("th", { cls: /^#|Nu|qty|rate|Orders|Value|Qty|Count|Accepted|Served|Cancelled/i.test(c) ? "n" : "", text: c })); });
     t.appendChild(h("thead", null, tr));
     var tb = h("tbody");
     rows.forEach(function (r) { var row = h("tr"); r.forEach(function (c) { row.appendChild(c && c.nodeType ? h("td", null, c) : h("td", { cls: typeof c === "number" || /^(Nu |-?\d+(\.\d+)?%?$)/.test(String(c)) ? "n" : "", text: c == null ? "" : String(c) })); }); tb.appendChild(row); });
@@ -142,12 +144,13 @@
     all("[data-v]").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     $("#more-btn").classList.toggle("on", ["fraud", "tables", "devices", "settings"].indexOf(v) >= 0);
     $("#title").textContent = META[v][0]; $("#sub").textContent = META[v][1]; document.title = META[v][0] + ", owner dashboard";
-    clear(app); app.appendChild(h("p", { cls: "muted", text: "Loading…" }));
-    // One staggered entrance per page open; saves that re-render the page do not replay it.
+    // The page's shape at once, then its figures.
+    clear(app); app.appendChild(h("div", { cls: "skel", role: "status", "aria-label": "Loading" }, h("i"), h("i"), h("i")));
+    // One short fade per page open; saves that re-render the page do not replay it.
     app.classList.remove("enter"); clearTimeout(show.t);
     views[v]().then(function () {
       void app.offsetWidth; app.classList.add("enter");
-      show.t = setTimeout(function () { app.classList.remove("enter"); }, 900);
+      show.t = setTimeout(function () { app.classList.remove("enter"); }, 300);
     }).catch(function (e) { if (S.view === v && e.message !== "auth" && e.message !== "upgrade") { clear(app); app.appendChild(card(h("h2", { text: "This page did not load" }), h("p", { cls: "muted", text: "Check the internet connection, then open the page again." }))); } });
   }
   function rangeBar(onChange, from, to) {
@@ -228,7 +231,7 @@
     rows.forEach(function (r, i) {
       var v = valueOf(r);
       bars.appendChild(h("div", { cls: "b" + (v ? "" : " zero"), title: labelOf(r) + ": " + nu(v), style: "--i:" + i + (v ? ";height:" + Math.max(3, Math.round(v / max * 100)) + "%" : "") }));
-      xs.appendChild(h("span", { text: i % every === 0 ? labelOf(r).slice(5) : "" }));
+      xs.appendChild(h("span", { text: i % every === 0 ? labelOf(r) : "" }));
     });
     return h("div", null, bars, xs);
   }
@@ -241,12 +244,12 @@
         stat("plate", "indigo", "Food served", nu(d.served.value), d.served.orders + " orders" + (d.counter_sales.sales ? ". At the counter: " + d.counter_sales.sales + (d.counter_sales.sales === 1 ? " sale, " : " sales, ") + nu(d.counter_sales.value) : "")),
         stat("tax", "amber", "GST due", nu(d.billing.gst_due), "Billed " + nu(d.billing.gst_billed) + ", credited " + nu(d.billing.gst_credited)),
         stat("fraud", d.cancellations.after_accept ? "rose" : "green", "Cancelled after accepting", String(d.cancellations.after_accept), d.cancellations.before_accept + " cancelled before accepting, which is normal", d.cancellations.after_accept ? "bad" : "ok")));
-      if (d.revenue_by_day.length) app.appendChild(card(cardHead("Food served per day", d.range.from + " to " + d.range.to), barChart(fillDays(d.range.from, d.range.to, d.revenue_by_day), function (x) { return Number(x.served_value); }, function (x) { return x.date; })));
+      if (d.revenue_by_day.length) app.appendChild(card(cardHead("Food served per day", shortDate(d.range.from) + " to " + shortDate(d.range.to)), barChart(fillDays(d.range.from, d.range.to, d.revenue_by_day), function (x) { return Number(x.served_value); }, function (x) { return shortDate(x.date); })));
       var two = h("div", { cls: "grid" });
-      two.appendChild(card(cardHead("Best sellers"), table(["Dish", "qty", "Value"], d.top_items.map(function (x) { return [x.name, x.qty, nu(x.value)]; }), "No dishes served in these dates.")));
-      two.appendChild(card(cardHead("By month"), table(["Month", "Orders", "Value"], d.revenue_by_month.map(function (x) { return [x.month, x.orders, nu(x.served_value)]; }), "No months in these dates.")));
+      two.appendChild(card(cardHead("Best sellers"), table(["Dish", "Qty", "Value"], d.top_items.map(function (x) { return [x.name, x.qty, nu(x.value)]; }), "No dishes served in these dates.")));
+      two.appendChild(card(cardHead("By month"), table(["Month", "Orders", "Value"], d.revenue_by_month.map(function (x) { return [monthName(x.month), x.orders, nu(x.served_value)]; }), "No months in these dates.")));
       app.appendChild(two);
-      app.appendChild(card(cardHead("By day"), table(["Date", "Orders", "Value"], d.revenue_by_day.map(function (x) { return [x.date, x.orders, nu(x.served_value)]; }), "No orders in these dates.")));
+      app.appendChild(card(cardHead("By day"), table(["Date", "Orders", "Value"], d.revenue_by_day.slice().reverse().map(function (x) { return [shortDate(x.date), x.orders, nu(x.served_value)]; }), "No orders in these dates.")));
     });
   };
 
@@ -366,7 +369,7 @@
     clear(app);
     var status = h("select", { "aria-label": "Show orders" }, h("option", { value: "", text: "All orders" }), h("option", { value: "pending", text: "New" }), h("option", { value: "preparing", text: "Preparing" }), h("option", { value: "served", text: "Served" }), h("option", { value: "cancelled", text: "Cancelled" }));
     var body = h("tbody"), more = h("button", { type: "button", cls: "btn alt", text: "Show older orders" }), cursor = null, empty = h("p", { cls: "muted", text: "No orders yet.", hidden: "" });
-    function load(reset) {
+    function page(reset) {
       if (reset) { clear(body); cursor = null; }
       return load("orders", "/owner/orders?limit=50" + (status.value ? "&status=" + status.value : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (r) {
         r.body.orders.forEach(function (o) {
@@ -374,16 +377,16 @@
           body.appendChild(h("tr", null, h("td", { text: time(o.created_at) }), h("td", null, h("b", { text: o.short_code })), h("td", { text: o.table }),
             h("td", null, h("span", { cls: "pill " + o.status, text: STATUS_TEXT[o.status] || o.status })), h("td", { cls: "wide", text: o.items.map(itemText).join(", ") + (cancel && cancel.reason ? ". Reason: " + cancel.reason : "") }),
             h("td", { cls: "n", text: nu(o.value) }),
-            h("td", null, h("button", { type: "button", cls: "btn alt sm", text: "Open", "aria-label": "Open order " + o.short_code, on: { click: function () { manage(o, function () { load(true); }); } } }))));
+            h("td", null, h("button", { type: "button", cls: "btn alt sm", text: "Open", "aria-label": "Open order " + o.short_code, on: { click: function () { manage(o, function () { page(true); }); } } }))));
         });
         cursor = r.body.next_cursor; more.hidden = !cursor; empty.hidden = body.childNodes.length > 0;
       });
     }
-    status.addEventListener("change", function () { load(true); });
-    more.addEventListener("click", function () { load(false); });
+    status.addEventListener("change", function () { page(true); });
+    more.addEventListener("click", function () { page(false); });
     var t = h("div", { cls: "tw stack" }, h("table", null, h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Order" }), h("th", { text: "Table" }), h("th", { text: "Status" }), h("th", { text: "Items" }), h("th", { cls: "n", text: "Value" }), h("th", null, h("span", { cls: "sr", text: "Change" })))), body));
     app.appendChild(card(cardHead("All orders", null, status), t, empty, h("div", { style: "margin-top:14px" }, more)));
-    return load(true);
+    return page(true);
   };
 
   // ---------- photos ----------
@@ -474,12 +477,16 @@
       }
       npBtn.addEventListener("click", function () { pickPhoto(showNewPhoto); });
       npX.addEventListener("click", function () { showNewPhoto(null); });
-      app.appendChild(card(cardHead("Add a dish", "It appears on every table's menu as soon as you add it."), cats,
+      var none = !r.body.items.length, form = h("details", { cls: "card adder" });
+      form.open = none || views.menu.adding; views.menu.adding = false;
+      app.appendChild(form);
+      form.appendChild(h("summary", null, h("span", { cls: "plus", "aria-hidden": "true", text: "+" }), h("span", null, h("b", { text: "Add a dish" }), h("small", { cls: "muted", text: "It appears on every table's menu as soon as you add it." }))));
+      form.appendChild(h("div", null, cats,
         h("div", { cls: "row" }, h("label", { cls: "grow" }, "Name", name), h("label", null, "Price (Nu)", price), h("label", { cls: "grow" }, "Category", cat), h("label", null, "Vegetarian", veg), h("label", null, "GST exempt", exempt),
           h("label", { cls: "grow" }, "Short description (optional)", desc),
           h("div", { cls: "np" }, h("span", { cls: "np-l" }, "Photo (optional)"), h("span", { cls: "ph-cell" }, npBtn, npX)),
           addBtn = h("button", { type: "button", cls: "btn", text: "Add dish", on: { click: function () {
-            addBtn.disabled = true; addBtn.textContent = "Adding…";
+            addBtn.disabled = true; addBtn.textContent = "Adding…"; views.menu.adding = true; // the next dish can follow
             api("POST", "/owner/menu", { name: name.value, price: price.value, category: cat.value, is_veg: veg.checked, is_exempt: exempt.checked, description: desc.value }).then(function (x) {
               if (!x.ok) { addBtn.disabled = false; addBtn.textContent = "Add dish"; return toast(errMsg(x, "The dish was not added.")); }
               if (!newPhoto) { toast("Dish added."); return views.menu(); }
@@ -517,7 +524,17 @@
           ask("Remove " + it.name + "?", "It disappears from the menu now. Past orders and bills keep it.", "Remove dish", function () { api("DELETE", "/owner/menu/" + it.id).then(function () { toast(it.name + " removed."); views.menu(); }); });
         } } })];
       });
-      app.appendChild(card(cardHead("Your menu", "Price changes apply to new orders only. Past bills never change. Tap + Photo to add your own picture of a dish."), table(["Dish", "Photo", "Price (Nu)", "Dzongkha", "Available", ""], rows, "No dishes yet. Add the first one above.", "stack menu-t")));
+      var find = h("input", { type: "search", placeholder: "Find a dish", "aria-label": "Find a dish", cls: "find-dish", value: views.menu.find || "" });
+      var noHit = h("p", { cls: "muted", hidden: "", text: "No dish matches. Try another word." });
+      var list = card(cardHead("Your menu", r.body.items.length + (r.body.items.length === 1 ? " dish. " : " dishes. ") + "Price changes apply to new orders only. Past bills never change.", none ? null : find), table(["Dish", "Photo", "Price (Nu)", "Dzongkha", "Available", ""], rows, "No dishes yet. Add the first one above.", "stack menu-t"), noHit);
+      app.appendChild(list);
+      var trs = list.querySelectorAll("tbody tr");
+      function sift() {
+        var t = find.value.trim().toLowerCase(), hits = 0; views.menu.find = find.value;
+        r.body.items.forEach(function (it, i) { var ok = !t || (it.name + " " + it.category).toLowerCase().indexOf(t) >= 0; trs[i].hidden = !ok; if (ok) hits++; });
+        noHit.hidden = none || hits > 0;
+      }
+      find.addEventListener("input", sift); sift();
     });
   };
 

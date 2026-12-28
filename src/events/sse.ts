@@ -3,7 +3,7 @@ import { authOf, requireStaffEvenPaused } from "../auth/guard.js";
 import { signSseTicket, verifySseTicket } from "../auth/tokens.js";
 import { withTenant } from "../db/tenant.js";
 import { AppError } from "../lib/errors.js";
-import { buildSnapshot, type Snapshot } from "../staff/snapshot.js";
+import { sharedSnapshot, type Snapshot } from "../staff/snapshot.js";
 import { SseQuery } from "../staff/schemas.js";
 import { subscribe, type ShopEvent } from "./bus.js";
 
@@ -52,7 +52,7 @@ export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: numb
     const unsubscribe = subscribe(shopId, (e) => onEvent(e));
     let first: Snapshot;
     try {
-      first = await buildSnapshot(shopId);
+      first = await sharedSnapshot(shopId);
       if (revoked) throw new AppError("DEVICE_REVOKED", 401, "This device is no longer registered");
     } catch (err) {
       unsubscribe();
@@ -77,7 +77,7 @@ export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: numb
 
     const pushSnapshot = () => {
       timer = undefined;
-      buildSnapshot(shopId)
+      sharedSnapshot(shopId)
         .then((s) => send("snapshot", s))
         .catch((err) => req.log.error({ err, shop_id: shopId }, "sse snapshot failed"));
     };

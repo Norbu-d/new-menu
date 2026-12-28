@@ -71,7 +71,7 @@
 
   // ---------- login / setup ----------
   function showPin(msg) {
-    stopLive(); S.token = null; $("#paused").hidden = true; $("#tabs").hidden = true; $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
+    stopLive(); S.token = null; drawnTab = ""; $("#paused").hidden = true; $("#tabs").hidden = true; $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
     var pin = "", dots = h("div", { cls: "dots", text: "" }), err = h("p", { cls: "err", text: msg || "" });
     function key(d) { return h("button", { type: "button", text: d, on: { click: function () { unlockAudio(); if (pin.length < 8) { pin += d; dots.textContent = "•".repeat(pin.length); } } } }); }
     var pad = h("div", { cls: "pad" });
@@ -118,7 +118,7 @@
   // ---------- live data ----------
   function setMode(m) { S.mode = m; $("#conn").className = "dot " + m; $("#conn").title = { live: "Live", poll: "Reconnecting (checking every 10 s)", off: "Offline" }[m]; $("#connl").textContent = { live: "Live", poll: "Reconnecting", off: "Offline" }[m]; }
   function stopLive() { if (S.es) { S.es.close(); S.es = null; } clearInterval(S.pollTimer); S.pollTimer = null; }
-  function startBoard() { $("#tabs").hidden = false; $("#logout").hidden = false; loadQueue().then(function () { connect(); flush(); }); }
+  function startBoard() { $("#tabs").hidden = false; $("#logout").hidden = false; topHeight(); loadQueue().then(function () { connect(); flush(); }); }
 
   function connect() {
     stopLive();
@@ -153,13 +153,24 @@
         if (was[o.id] && o.status === "cancelled" && !mine) toast("Order #" + o.short_code + " for table " + o.table + " was cancelled. Do not make it.", 10000);
       });
     }
+    // A snapshot read just before this tablet's last tap was saved does not know about it yet. Keep the
+    // tap, or the ticket jumps back to its old lane for a moment and gets tapped twice.
+    var asOf = Date.parse(s.server_time);
+    s.orders.forEach(function (o) { var k = acked[o.id]; if (k && asOf < k.at && o.status === k.from) stamp(o, k.to, k.iso); });
+    Object.keys(acked).forEach(function (id) { if (asOf >= acked[id].at) delete acked[id]; });
+    // What did not change keeps its old object, so the tickets and rows drawn from it stay valid.
+    if (S.snap) ["orders", "sessions", "menu"].forEach(function (k) {
+      var old = {}; S.snap[k].forEach(function (x) { old[x.id] = x; });
+      s[k] = s[k].map(function (x) { var o = old[x.id]; return o && JSON.stringify(o) === JSON.stringify(x) ? o : x; });
+    });
     S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); alarm(); flush();
   }
 
   // ---------- actions (offline-first) ----------
   function act(order, to, reason) {
     var a = { action_id: uuid(), order_id: order.id, from: effective(order).status, to: to, reason: reason, at: Date.now() };
-    enqueue(a).then(function () { render(); flush(); });
+    // Move the ticket in the same tap; saving it on the tablet and sending it follow.
+    var saved = enqueue(a); render(); saved.then(flush, flush);
   }
   var flushing = false;
   function flush() {
@@ -168,7 +179,7 @@
     var a = S.queue[0];
     api("POST", "/staff/orders/" + a.order_id + "/transition", { action_id: a.action_id, from: a.from, to: a.to, reason: a.reason })
       .then(function (r) {
-        if (r.ok) { applyLocal(a); return dequeue(a.action_id); }
+        if (r.ok) { applyLocal(a, r.body.saved_at); return dequeue(a.action_id); }
         if (r.status >= 400 && r.status < 500) {
           toast((r.body && r.body.error && r.body.error.message) || "That change was not saved.");
           return dequeue(a.action_id);
@@ -180,12 +191,13 @@
   }
   // Keep a saved change on screen until the server's next snapshot arrives. Without this the ticket
   // jumped back to its old lane for a moment between the reply and the snapshot.
-  function applyLocal(a) {
+  var acked = {};
+  function stamp(o, to, iso) { o.status = to; if (to === "preparing") o.accepted_at = iso; else o.completed_at = iso; }
+  function applyLocal(a, now) {
+    var at = Date.parse(now);
+    acked[a.order_id] = { from: a.from, to: a.to, at: at, iso: now };
     var o = S.snap && S.snap.orders.filter(function (x) { return x.id === a.order_id; })[0];
-    if (!o) return;
-    var now = new Date(Date.now() + (S.skew || 0)).toISOString();
-    o.status = a.to;
-    if (a.to === "preparing") o.accepted_at = now; else o.completed_at = now;
+    if (o) stamp(o, a.to, now);
   }
   window.addEventListener("online", function () { flush(); if (!S.es && S.token) connect(); });
   window.addEventListener("offline", function () { setMode("off"); });
@@ -201,15 +213,32 @@
   // Kitchen view: a narrow "New" column (accept or cancel) beside a wide "Cooking" grid, oldest
   // first in both. A strip on top adds up every dish still to cook. Finished tickets sit behind a
   // toggle so they never push live ones off the screen.
-  var seen = {}, seenReady = false;
+  // Only what changed is redrawn. A ticket that is the same stays the very same element, so a tap that
+  // lands while another order arrives is never lost, and a slow tablet has little to do.
+  var seen = {}, seenReady = false, drawn = {}, board = null, drawnTab = "";
+  function reuse(key, o, sig, make) {
+    var c = drawn[key];
+    if (!c || c.o !== o || c.sig !== sig) c = drawn[key] = { o: o, sig: sig, el: make() };
+    c.used = true;
+    return c.el;
+  }
+  // Make `parent` hold exactly `nodes`, in order, without touching the ones already in place.
+  function place(parent, nodes) {
+    Array.prototype.slice.call(parent.childNodes).forEach(function (n) { if (nodes.indexOf(n) < 0) parent.removeChild(n); });
+    var at = parent.firstChild;
+    nodes.forEach(function (n) { if (n === at) at = at.nextSibling; else parent.insertBefore(n, at); });
+  }
+  function money(v) { var n = Number(v); return "Nu " + n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
     $("#paused").hidden = !S.snap.paused;
-    var strip = app.querySelector(".ad-list"), stripAt = strip ? strip.scrollLeft : 0;
-    clear(app);
-    if (S.tab === "menu") return renderMenu();
-    if (S.tab === "bills") return renderBills();
-    if (S.tab === "counter") return renderCounter();
+    if (S.tab !== "orders") {
+      var sig = S.tab + JSON.stringify(S.tab === "bills" ? S.snap.sessions : [S.snap.menu, S.tab === "counter" ? [sale, S.snap.paused] : 0]);
+      if (sig === drawnTab && app.firstChild) return;
+      drawnTab = sig; board = null; clear(app);
+      return S.tab === "menu" ? renderMenu() : S.tab === "bills" ? renderBills() : renderCounter();
+    }
+    drawnTab = "";
     var pending = [], cooking = [], done = [];
     S.snap.orders.forEach(function (o) { var st = effective(o).status; (st === "pending" ? pending : st === "preparing" ? cooking : done).push(o); });
     done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
@@ -218,23 +247,37 @@
     pending.concat(cooking).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); })
       .forEach(function (o) { (perTable[o.table] = perTable[o.table] || []).push(o.id); });
     var ctx = { perTable: perTable };
-    app.appendChild(allDay(pending.concat(cooking)));
-    var board = h("div", { cls: "kds" },
-      lane("New", "new", pending, "No new orders", ctx),
-      lane("Cooking", "cook", cooking, pending.length ? "Accept a new order to start it" : "Nothing cooking", ctx),
-      doneLane(done.slice(0, 30)));
+    if (!board || !app.contains(board.el)) {
+      board = { fresh: lane("New", "new"), cook: lane("Cooking", "cook"), done: lane("Served", "done"), strip: null, stripSig: "" };
+      // On a phone the lanes are stacked: these jump to one, and count what is in it.
+      board.jump = h("div", { cls: "jump", role: "group", "aria-label": "Go to" }, board.fresh.jump, board.cook.jump, board.done.jump);
+      board.el = h("div", { cls: "kds" }, board.fresh.el, board.cook.el, board.done.el);
+      clear(app); app.appendChild(board.jump); app.appendChild(board.el);
+    }
+    Object.keys(drawn).forEach(function (k) { drawn[k].used = false; });
+    drawStrip(pending.concat(cooking));
+    fillLane(board.fresh, pending.map(function (o) { return ticket(o, ctx); }), pending.length, "No new orders");
+    fillLane(board.cook, cooking.map(function (o) { return ticket(o, ctx); }), cooking.length, pending.length ? "Accept a new order to start it" : "Nothing cooking");
+    var last = done.slice(0, 30);
+    fillLane(board.done, last.map(doneRow), last.filter(function (o) { return effective(o).status === "served"; }).length, "Nothing served yet");
+    Object.keys(drawn).forEach(function (k) { if (!drawn[k].used) delete drawn[k]; });
     // Width follows the work: whichever lane holds more tickets gets more columns, and an empty
     // lane shrinks to a narrow strip instead of holding a ticket's width for nothing.
     [pending.length, cooking.length].forEach(function (n, k) {
-      var el = board.children[k];
+      var el = board.el.children[k];
       el.style.flexGrow = String(n ? Math.min(n, 4) : 0);
-      if (!n) el.classList.add("idle");
+      el.classList.toggle("idle", !n);
     });
-    app.appendChild(board);
-    // The redraw makes a new "To cook" strip: keep it where the cook had scrolled it.
-    if (stripAt) app.querySelector(".ad-list").scrollLeft = stripAt;
     seenReady = true;
     alarm();
+  }
+  function drawStrip(live) {
+    var sig = JSON.stringify(live.map(function (o) { return o.items.map(function (i) { return [i.name_snapshot, i.qty]; }); }));
+    if (board.strip && board.stripSig === sig) return;
+    var next = allDay(live), old = board.strip, at = old ? old.querySelector(".ad-list").scrollLeft : 0;
+    if (old) app.replaceChild(next, old); else app.insertBefore(next, board.jump);
+    if (at) next.querySelector(".ad-list").scrollLeft = at; // stay where the cook had scrolled it
+    board.strip = next; board.stripSig = sig;
   }
   function allDay(live) {
     var food = {}, drinks = {};
@@ -251,26 +294,38 @@
     strip.appendChild(list);
     return strip;
   }
-  function lane(title, key, list, empty, ctx) {
-    var c = h("section", { cls: "lane lane-" + key }, h("h2", null, h("span", { text: title }), h("span", { cls: "cnt", text: String(list.length) })));
-    var body = h("div", { cls: "lane-body" });
-    if (!list.length) body.appendChild(h("div", { cls: "empty", text: empty }));
-    list.forEach(function (o) { body.appendChild(card(o, ctx)); });
-    c.appendChild(body);
-    return c;
+  function lane(title, key) {
+    var l = { cnt: h("span", { cls: "cnt" }), body: h("div", { cls: "lane-body" }), none: h("div", { cls: "empty" }), n: h("b") };
+    l.el = h("section", { cls: "lane lane-" + key }, h("h2", null, h("span", { text: title }), l.cnt), l.body);
+    l.jump = h("button", { type: "button", cls: "j-" + key, on: { click: function () { l.el.scrollIntoView({ block: "start" }); } } }, title + " ", l.n);
+    return l;
+  }
+  function fillLane(l, nodes, count, empty) {
+    l.cnt.textContent = l.n.textContent = String(count);
+    l.none.textContent = empty;
+    place(l.body, nodes.length ? nodes : [l.none]);
+  }
+  function ticket(o, ctx) {
+    var e = effective(o), mine = ctx.perTable[o.table] || [];
+    var el = reuse("t" + o.id, o, JSON.stringify([o, e]), function () { return card(o); });
+    var many = el.querySelector(".multi"), nth = (mine.indexOf(o.id) + 1) + " of " + mine.length;
+    many.hidden = mine.length < 2;
+    if (many.textContent !== nth) { many.textContent = nth; many.title = "This table has " + mine.length + " tickets open"; }
+    var m = ageMin(o), age = el.querySelector(".age"), cls = "age" + (m >= 15 ? " late" : m >= 10 ? " slow" : "");
+    if (age.className !== cls) age.className = cls;
+    if (age.textContent !== ageText(o)) age.textContent = ageText(o);
+    return el;
   }
   function ageMin(o) { return Math.max(0, Math.floor((Date.now() + (S.skew || 0) - Date.parse(o.created_at)) / 60000)); }
   function ageText(o) { var m = ageMin(o); return m < 1 ? "now" : m + " min"; }
-  function card(o, ctx) {
-    var e = effective(o), st = e.status, m = ageMin(o);
-    var age = h("span", { cls: "age" + (m >= 15 ? " late" : m >= 10 ? " slow" : ""), text: ageText(o) });
-    // The board redraws whole; only a ticket that is new or just changed lane animates in.
+  function card(o) {
+    var e = effective(o), st = e.status, age = h("span", { cls: "age" });
+    // Only a ticket that is new or just changed lane animates in.
     var key = o.id + ":" + st, fresh = seenReady && !seen[key]; seen[key] = 1;
-    var mine = ctx.perTable[o.table] || [o.id];
     var el = h("article", { cls: "card " + st + (e.queued ? " queued" : "") + (fresh ? " fresh" : "") },
       h("div", { cls: "head" },
         h("span", { cls: "tbl" }, h("small", { text: "Table" }), " " + o.table),
-        mine.length > 1 ? h("span", { cls: "multi", title: "This table has " + mine.length + " tickets open", text: (mine.indexOf(o.id) + 1) + " of " + mine.length }) : null,
+        h("span", { cls: "multi", hidden: "" }),
         h("span", { cls: "meta" }, age, h("span", { cls: "oid", text: "#" + o.short_code }))));
     // Food first, in the order it was written; drinks last and quieter, since the bar or the
     // counter usually pours them. A line the guest took back stays visible, struck through.
@@ -298,22 +353,17 @@
   }
   // Third lane: what left the kitchen in the last 3 hours, newest first. One short row each, so it
   // shows the cook what went out without taking room from New and Cooking.
-  function doneLane(list) {
-    var served = list.filter(function (o) { return effective(o).status === "served"; }).length;
-    var c = h("section", { cls: "lane lane-done" }, h("h2", null, h("span", { text: "Served" }), h("span", { cls: "cnt", text: String(served) })));
-    var body = h("div", { cls: "lane-body" });
-    if (!list.length) body.appendChild(h("div", { cls: "empty", text: "Nothing served yet" }));
-    list.forEach(function (o) {
-      var st = effective(o).status, at = o.completed_at ? new Date(o.completed_at) : null;
+  function doneRow(o) {
+    var st = effective(o).status;
+    return reuse("d" + o.id, o, JSON.stringify([o, st]), function () {
+      var at = o.completed_at ? new Date(o.completed_at) : null;
       var key = o.id + ":" + st, fresh = seenReady && !seen[key]; seen[key] = 1;
       var what = o.items.filter(function (i) { return i.qty > 0; }).map(function (i) { return i.qty + " " + i.name_snapshot; }).join(", ");
-      body.appendChild(h("div", { cls: "dn " + st + (fresh ? " fresh" : "") },
+      return h("div", { cls: "dn " + st + (fresh ? " fresh" : "") },
         h("b", { text: "T" === String(o.table).charAt(0) ? o.table : "Table " + o.table }), h("span", { cls: "code-s", text: "#" + o.short_code }),
         h("span", { cls: "at", text: (st === "cancelled" ? "Cancelled " : "") + (at ? at.toTimeString().slice(0, 5) : "") }),
-        what ? h("span", { cls: "what", text: what }) : null));
+        what ? h("span", { cls: "what", text: what }) : null);
     });
-    c.appendChild(body);
-    return c;
   }
   // In-app confirm, styled like the rest of the board (the browser's confirm() shows "localhost says").
   // onYes runs inside the tap itself, so it may open a new tab without the popup blocker stopping it.
@@ -430,7 +480,7 @@
   // `take` is what to do once paid: close a table's bill, or record a counter sale.
   function payBill(s, method, take) {
     var how = { cash: "cash", other: "another method" }[method];
-    ask((s.counter ? "Guest" : "Table " + s.table) + " paid Nu " + s.total_so_far + "?", "Paid by " + how + ". This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
+    ask((s.counter ? "Guest" : "Table " + s.table) + " paid " + money(s.total_so_far) + "?", "Paid by " + how + ". This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
       take({ payment_method: method });
     });
   }
@@ -438,7 +488,7 @@
   function payOnline(s, take) {
     var d = h("dialog", { cls: "apps" });
     function shut() { d.close(); d.remove(); }
-    d.appendChild(h("h3", { text: (s.counter ? "Guest" : "Table " + s.table) + " paid Nu " + s.total_so_far + " online" }));
+    d.appendChild(h("h3", { text: (s.counter ? "Guest" : "Table " + s.table) + " paid " + money(s.total_so_far) + " online" }));
     d.appendChild(h("p", { cls: "muted", text: "Check the payment on the customer's screen, then tap the app they paid with. This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt." }));
     var grid = h("div", { cls: "app-grid" });
     APPS.forEach(function (a) {
@@ -455,11 +505,12 @@
     if (!list.length) wrap.appendChild(h("div", { cls: "empty", text: "No open bills." }));
     list.forEach(function (s) {
       var busy = s.in_kitchen > 0, empty = Number(s.total_so_far) === 0;
-      var c = h("article", { cls: "card" },
+      var c = h("article", { cls: "card" + (busy ? "" : empty ? "" : " ready") },
         h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), h("span", { cls: "age", text: s.orders + " order" + (s.orders === 1 ? "" : "s") })),
-        h("p", { cls: "code", text: "Nu " + s.total_so_far }),
-        Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of Nu " + s.service_charge }) : null,
-        busy ? h("p", { cls: "err", text: s.in_kitchen + " still in the kitchen: serve or cancel before payment." }) : null);
+        h("p", { cls: "code", text: money(s.total_so_far) }),
+        Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of " + money(s.service_charge) }) : null,
+        busy ? h("p", { cls: "state wait", text: s.in_kitchen + " still in the kitchen. Serve or cancel before payment." })
+          : empty ? null : h("p", { cls: "state ok", text: "Everything served. Ready to pay." }));
       var acts = h("div", { cls: "acts" });
       acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Print bill", on: { click: function () { openDoc(s.id, "pdf"); } } }));
       acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Thermal", on: { click: function () { openDoc(s.id, "escpos"); } } }));
@@ -519,7 +570,7 @@
     app.appendChild(wrap);
     if (S.snap.paused) { wrap.appendChild(h("div", { cls: "empty", text: "Counter sales are off while the restaurant is paused." })); return; }
     if (sale.pending) {
-      wrap.appendChild(h("div", { cls: "card" }, h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Nu " + sale.pending.expected_total })),
+      wrap.appendChild(h("div", { cls: "card" }, h("div", { cls: "head" }, h("span", { cls: "tbl", text: money(sale.pending.expected_total) })),
         h("p", { text: sale.busy ? "Saving the sale…" : "The connection dropped, so this sale may or may not be saved. Tap below to finish it. It is never counted twice." }),
         sale.busy ? null : h("div", { cls: "acts" }, h("button", { type: "button", cls: "go", text: "Finish this sale", on: { click: function () { sendSale(sale.pending); } } }))));
       return;
@@ -535,12 +586,12 @@
       var plus = h("button", { type: "button", cls: "st", "aria-label": "Add one " + m.name, text: "+", on: { click: step(1) } }), minus = h("button", { type: "button", cls: "st", "aria-label": "Take one " + m.name + " off", text: "−", on: { click: step(-1) } });
       plus.disabled = off || q >= max; minus.disabled = !q;
       sum += Number(m.price) * q; n += q;
-      wrap.appendChild(h("div", { cls: "mi" + (q ? " picked" : "") }, h("span", null, m.name, h("small", { cls: "left", text: "Nu " + m.price.replace(/\.00$/, "") + (off ? ", sold out" : m.stock_count != null ? ", " + m.stock_count + " left" : "") })),
+      wrap.appendChild(h("div", { cls: "mi" + (q ? " picked" : "") }, h("span", null, m.name, h("small", { cls: "left", text: money(m.price) + (off ? ", sold out" : m.stock_count != null ? ", " + m.stock_count + " left" : "") })),
         h("span", { cls: "stepper" }, minus, h("b", { text: String(q) }), plus)));
     });
     if (quick.length && quick.length < S.snap.menu.length) wrap.appendChild(h("button", { type: "button", cls: "toggle", text: sale.all ? "Show drinks and counted items only" : "Show the whole menu", on: { click: function () { sale.all = !sale.all; render(); } } }));
     if (!n) return;
-    var bar = h("div", { cls: "salebar" }, h("p", null, h("b", { text: n + (n === 1 ? " item" : " items") + ", Nu " + sum.toFixed(2).replace(/\.00$/, "") }), h("button", { type: "button", cls: "clear", text: "Clear", on: { click: function () { sale.qty = {}; render(); } } })));
+    var bar = h("div", { cls: "salebar" }, h("p", null, h("b", { text: n + (n === 1 ? " item" : " items") + ", " + money(sum) }), h("button", { type: "button", cls: "clear", text: "Clear", on: { click: function () { sale.qty = {}; render(); } } })));
     var pay = h("div", { cls: "acts" });
     [["cash", "Paid: Cash"], ["online", "Paid online"], ["other", "Other"]].forEach(function (p) {
       pay.appendChild(h("button", { type: "button", cls: p[0] === "other" ? "cancel" : "go", text: p[1], on: { click: function (ev) { takePayment(p[0], ev.currentTarget); } } }));
@@ -605,6 +656,9 @@
     b.addEventListener("click", function () { S.tab = b.dataset.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); }); render(); alarm(); });
   });
   $("#logout").addEventListener("click", function () { req("POST", "/auth/logout").then(function () { showPin(); }); });
+  // The lane jump bar on phones sticks just under the header, whatever height that wraps to.
+  function topHeight() { document.documentElement.style.setProperty("--top", $("#top").offsetHeight + "px"); }
+  window.addEventListener("resize", topHeight);
   setInterval(function () { if (S.tab === "orders") render(); }, 30000); // keep ages fresh
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/staff/sw.js", { scope: "/staff/" }).catch(function () {});
 

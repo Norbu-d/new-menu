@@ -63,7 +63,20 @@ export async function toStoredImage(input: Buffer, kind: ImageKind): Promise<{ b
   }
 }
 
-export const imageUrl = (slug: string, id: string | null | undefined): string | null => (id ? `/m/${slug}/img/${id}` : null);
+/** Widths the menu asks for: a dish card, and a cover across a phone. Any other `w` gets the full photo. */
+const SMALL: Record<string, number> = { "400": 400, "800": 800 };
+export const imageUrl = (slug: string, id: string | null | undefined, w?: 400 | 800): string | null => (id ? `/m/${slug}/img/${id}${w ? `?w=${w}` : ""}` : null);
+
+/** The last small copies made, a few MB at most. A photo's id never changes content, so no expiry. */
+const smallCopies = new Map<string, Buffer>();
+const SMALL_KEPT = 200;
+
+async function smallCopy(key: string, bytes: Uint8Array, width: number): Promise<Buffer> {
+  const out = await sharp(bytes).resize({ width, withoutEnlargement: true }).webp({ quality: 64, effort: 4 }).toBuffer();
+  if (smallCopies.size >= SMALL_KEPT) smallCopies.delete(smallCopies.keys().next().value as string);
+  smallCopies.set(key, out);
+  return out;
+}
 
 function bodyOf(req: FastifyRequest): Buffer {
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw badRequest("Send the photo itself as the request body (an image file).");
@@ -137,14 +150,19 @@ export async function imageRoutes(app: FastifyInstance): Promise<void> {
     if (!p.success) throw notFound("Image");
     const shop = await findShopBySlug(p.data.slug);
     if (!shop) throw notFound("Image");
-    const img = await withTenant(shop.id, (tx) => tx.image.findUnique({ where: { id: p.data.id }, select: { bytes: true } }));
+    // The row is looked up every time, so a removed photo, or one of another shop, is never served from memory.
+    const width = SMALL[String((req.query as { w?: unknown }).w)];
+    const key = `${p.data.id}:${width}`;
+    const made = width ? smallCopies.get(key) : undefined;
+    const img = await withTenant(shop.id, (tx) => tx.image.findUnique({ where: { id: p.data.id }, select: { id: true, bytes: !made } }));
     if (!img) throw notFound("Image");
+    const body = made ?? (width ? await smallCopy(key, img.bytes, width) : Buffer.from(img.bytes));
     return reply
       .header("content-type", "image/webp")
       .header("cache-control", "public, max-age=31536000, immutable")
       .header("x-content-type-options", "nosniff")
       .header("content-security-policy", "default-src 'none'")
-      .send(Buffer.from(img.bytes));
+      .send(body);
   });
 }
 

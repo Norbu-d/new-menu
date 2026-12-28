@@ -15,7 +15,9 @@ export const BOOK_SCRIPT = `(function(){
 var book=document.getElementById('book');if(!book)return;
 var secs=[].slice.call(book.querySelectorAll('.cat'));if(secs.length<2)return;
 var de=document.documentElement,nav=document.querySelector('.tabs'),tabs=[].slice.call(document.querySelectorAll('.tab')),q=document.getElementById('q'),live=document.getElementById('pg-live');
-var calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),cur=0,busy=false,flat=false,hold=0,K='menu:hint-shown',SHOWS=4,counted=false,hint=null;
+var calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),cur=0,busy=false,flat=false,hold=0,K='menu:hint-shown',SHOWS=4,counted=false,hint=null,loaded=document.readyState==='complete';
+// The page on screen gets the connection first; its neighbours' photos follow.
+if(!loaded)window.addEventListener('load',function(){loaded=true;idle(warm)});
 function title(s){return s.querySelector('h2').textContent}
 function pages(){return secs.filter(function(s){return !s.hidden})}
 function navBottom(){return nav?Math.max(0,nav.getBoundingClientRect().bottom):0}
@@ -26,9 +28,9 @@ function mark(i){tabs.forEach(function(t,j){var on=j===i;if(on&&!t.classList.con
 function idle(f){(window.requestIdleCallback||function(g){setTimeout(g,300)})(f)}
 // Fetch and decode the first photos of the pages either side, so a turned page arrives with its
 // pictures ready and the turn does not stall while the phone unpacks them.
-function warm(){var v=pages(),k=v.indexOf(secs[cur]);[v[k-1],v[k+1]].forEach(function(s){if(s)[].slice.call(s.querySelectorAll('img[loading="lazy"]'),0,4).forEach(function(im){im.loading='eager';if(im.decode)im.decode().catch(function(){})})})}
+function warm(){var v=pages(),k=v.indexOf(secs[cur]);[v[k-1],v[k+1]].forEach(function(s){if(s)[].slice.call(s.querySelectorAll('img[loading="lazy"]'),0,4).forEach(function(im){im.fetchPriority='low';im.loading='eager';if(im.decode)im.decode().catch(function(){})})})}
 function show(i){cur=i;secs.forEach(function(s,j){s.classList.toggle('cur',j===i)});mark(i);
- var v=pages();if(live)live.textContent=title(secs[i])+', page '+(v.indexOf(secs[i])+1)+' of '+v.length;idle(warm)}
+ var v=pages();if(live)live.textContent=title(secs[i])+', page '+(v.indexOf(secs[i])+1)+' of '+v.length;if(loaded)idle(warm)}
 // Page footers: previous and next page by name, and where you are.
 function btn(cls,lab){var b=document.createElement('button'),t=document.createElement('span');b.type='button';b.className='pg '+cls;b.appendChild(t);
  b.addEventListener('click',function(){if(b._to!=null)turn(b._to)});return b}
@@ -43,8 +45,8 @@ function turn(i){
  if(busy||flat||i===cur||!secs[i]||secs[i].hidden)return;
  seen();var from=secs[cur],to=secs[i],fwd=pages().indexOf(to)>pages().indexOf(from),top=topY(),deep=window.pageYOffset>top;
  var r=from.getBoundingClientRect(),vh=window.innerHeight,gt=Math.max(r.top,navBottom()),gb=Math.min(r.bottom,vh);
- if(calm||!from.animate||gb-gt<60){show(i);if(deep)jump(top);book.classList.add('flipped');return}
- busy=true;book.classList.add('flipped');
+ if(calm||!from.animate||gb-gt<60){show(i);if(deep)jump(top);return}
+ busy=true;
  // Freeze the open page where it is on screen, as a fixed sheet only as tall as the screen.
  from.classList.add('ghost');from.style.cssText='top:'+gt+'px;left:'+r.left+'px;width:'+r.width+'px;height:'+(gb-gt)+'px';
  show(i);from.scrollTop=gt-r.top;if(deep)jump(top);
@@ -82,7 +84,7 @@ document.addEventListener('keydown',function(e){var a=document.activeElement,rv=
  if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1)});
 tabs.forEach(function(t,j){t.addEventListener('click',function(e){e.preventDefault();var s=secs[j],top=topY();if(!s)return;
  if(flat){mark(j);hold=Date.now()+1000;glide(s.getBoundingClientRect().top+window.pageYOffset-(nav?nav.offsetHeight:0)-4);return}
- if(window.pageYOffset<top-2){if(!busy){show(j);book.classList.add('flipped');glide(top)}}else if(j===cur){if(window.pageYOffset>top+2)glide(top)}else turn(j)})});
+ if(window.pageYOffset<top-2){if(!busy){show(j);glide(top)}}else if(j===cur){if(window.pageYOffset>top+2)glide(top)}else turn(j)})});
 var cta=document.querySelector('.cta');if(cta)cta.addEventListener('click',function(e){e.preventDefault();glide(topY())});
 // While searching, every match is shown on one long page; clearing the search opens the book again.
 if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){if(!flat||Date.now()<hold)return;es.forEach(function(e){if(e.isIntersecting)mark(secs.indexOf(e.target))})},{rootMargin:'-70px 0px -70% 0px'});
@@ -92,8 +94,6 @@ document.addEventListener('menu:filter',function(){var f=!!(q&&q.value.trim());t
  if(!flat&&secs[cur].hidden){var v=pages();if(v[0])show(secs.indexOf(v[0]))}else if(!flat)mark(cur);foot()});
 var m=/^#c(\\d+)$/.exec(location.hash),first=m&&secs[+m[1]]?+m[1]:0;
 book.classList.add('paged');foot();show(first);
-// Cards rise in once on load; after that, pages that open must not replay it mid-turn.
-setTimeout(function(){book.classList.add('flipped')},1200);
 // The tip shows on each page load for a guest's first SHOWS visits on this phone, then stops.
 var shown=SHOWS;try{shown=parseInt(localStorage.getItem(K)||'0',10)||0}catch(e){}
 function count(){if(counted)return;counted=true;try{localStorage.setItem(K,String(shown+1))}catch(e){}}
@@ -110,7 +110,6 @@ html,body{overscroll-behavior-x:none}html{scrollbar-gutter:stable}
 .book.paged .cat.cur{min-height:calc(100vh - 150px);display:flex;flex-direction:column}
 .book.paged .cat.cur[hidden]{display:none}
 .book.paged .pgnav{display:flex;align-items:center;gap:10px;margin:auto 0 0;padding-top:22px}
-.book.flipped .it{animation:none}
 .pg{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink);font:700 .9rem/1.2 var(--display);cursor:pointer;transition:transform .15s var(--ease)}
 .pg:active{transform:scale(.97)}
 .pg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
