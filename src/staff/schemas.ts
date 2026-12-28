@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { PAYMENT_APP_KEYS } from "../billing/paymentApps.js";
+import { CreateOrderBody } from "../orders/schemas.js";
 
 export const OrderStatusEnum = z.enum(["pending", "preparing", "served", "cancelled"]);
 
@@ -32,3 +34,11 @@ export const RemoveLineBody = z.object({
   reason: z.string().trim().min(3, "A reason is required to remove items").max(200),
 });
 export type RemoveLineBody = z.infer<typeof RemoveLineBody>;
+
+export const CounterQuoteBody = CreateOrderBody.pick({ items: true });
+export const CounterSaleBody = CreateOrderBody.extend({
+  /** What the guest was asked to pay: refused if the bill comes to anything else. */
+  expected_total: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  payment_method: z.enum(["cash", "online", "other"]),
+  payment_app: z.enum(PAYMENT_APP_KEYS).optional(),
+}).transform((b) => ({ ...b, payment_app: b.payment_method === "online" ? (b.payment_app ?? null) : null }));

@@ -62,6 +62,7 @@ export async function dropShop(shopId: string): Promise<void> {
   await ownerDb.creditNote.deleteMany(w);
   await ownerDb.tableSession.deleteMany(w);
   await ownerDb.table.deleteMany(w);
+  await ownerDb.stockChange.deleteMany(w);
   await ownerDb.menuItem.deleteMany(w);
   await ownerDb.image.deleteMany(w);
   await ownerDb.authSession.deleteMany(w);
@@ -70,5 +71,13 @@ export async function dropShop(shopId: string): Promise<void> {
   await ownerDb.invoiceCounter.deleteMany(w);
   await ownerDb.payment.deleteMany(w);
   await ownerDb.subscription.deleteMany(w);
+  // The admin page's log outlives a restaurant on purpose; a fixture may take its entries with it.
+  if (await ownerDb.operatorAction.count({ where: { target_shop_id: shopId } })) {
+    await ownerDb.$transaction([
+      ownerDb.$executeRaw`ALTER TABLE operator_actions DISABLE TRIGGER operator_actions_no_change`,
+      ownerDb.operatorAction.deleteMany({ where: { target_shop_id: shopId } }),
+      ownerDb.$executeRaw`ALTER TABLE operator_actions ENABLE TRIGGER operator_actions_no_change`,
+    ]);
+  }
   await ownerDb.shop.delete({ where: { id: shopId } });
 }

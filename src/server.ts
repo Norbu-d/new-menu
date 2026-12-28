@@ -9,10 +9,12 @@ import { statusRoutes } from "./orders/status.js";
 import { sseRoutes } from "./events/sse.js";
 import { boardRoutes } from "./staff/board.js";
 import { lineRoutes } from "./staff/lines.js";
+import { counterRoutes } from "./staff/counter.js";
 import { staffMenuRoutes } from "./staff/menu.js";
 import { staffUiRoutes } from "./staff/ui.js";
 import { billingRoutes } from "./billing/session.js";
 import { ownerRoutes } from "./owner/index.js";
+import { adminRoutes } from "./admin/index.js";
 import { siteRoutes } from "./site/index.js";
 import { registerTierGate } from "./tiers/gate.js";
 import { randomUUID } from "node:crypto";
@@ -63,10 +65,12 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(boardRoutes);
   await app.register(lineRoutes);
   await app.register(staffMenuRoutes);
+  await app.register(counterRoutes);
   await app.register(sseRoutes, opts.sse ?? {});
   await app.register(staffUiRoutes);
   await app.register(billingRoutes);
   await app.register(ownerRoutes);
+  await app.register(adminRoutes);
   await app.register(siteRoutes);
 
   // Liveness only: no database query. Render calls its health check path every few seconds, so a

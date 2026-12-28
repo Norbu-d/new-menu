@@ -18,11 +18,13 @@
   <nav id="tabs" hidden>
     <button type="button" data-tab="orders" class="on">Orders</button>
     <button type="button" data-tab="bills">Bills</button>
+    <button type="button" data-tab="counter">Counter</button>
     <button type="button" data-tab="menu">Sold out</button>
   </nav>
   <button type="button" id="logout" class="lock" hidden aria-label="Lock this tablet"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button>
 </header>
 <div id="sound" class="banner" hidden>Tap anywhere to turn on the new-order sound</div>
+<div id="paused" class="banner" hidden>This restaurant is paused. Finish and close the open bills. New orders are off.</div>
 <div id="alert" class="banner hot" hidden></div>
 <main id="app"></main>
 <div id="toast" role="status" hidden></div>

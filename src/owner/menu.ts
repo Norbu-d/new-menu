@@ -3,8 +3,10 @@ import { Prisma } from "@prisma/client";
 import { authOf, requireOwner } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
-import { conflict, notFound } from "../lib/errors.js";
-import { IdParams, MenuItemCreate, MenuItemUpdate } from "./schemas.js";
+import { badRequest, conflict, notFound } from "../lib/errors.js";
+import { noneLeft } from "../staff/menu.js";
+import { requireFullTier } from "../tiers/gate.js";
+import { IdParams, MenuItemCreate, MenuItemUpdate, StockChangeBody } from "./schemas.js";
 
 /**
  * Manual menu editing (D-14: typing the menu by hand is part of onboarding). Price edits never touch
@@ -45,6 +47,7 @@ export async function ownerMenuRoutes(app: FastifyInstance): Promise<void> {
     const b = MenuItemUpdate.parse(req.body);
     try {
       const item = await withTenant(shop_id, async (tx) => {
+        if (b.available && (await tx.menuItem.findUnique({ where: { id }, select: { stock_count: true } }))?.stock_count === 0) throw noneLeft();
         const n = await tx.menuItem.updateMany({
           where: { id, deleted_at: null },
           data: { ...b, ...(b.price !== undefined ? { price: new Prisma.Decimal(b.price) } : {}) },
@@ -58,6 +61,41 @@ export async function ownerMenuRoutes(app: FastifyInstance): Promise<void> {
       if (isUnique(e)) throw conflict("A dish with that name already exists");
       throw e;
     }
+  });
+
+  /**
+   * Count an item's stock, restock it or stop counting. Full plan only: other plans store no orders, so
+   * nothing would lower the count. Zero marks it sold out; going up from zero puts it back on sale.
+   */
+  app.put("/owner/menu/:id/stock", { preHandler: [requireOwner, requireFullTier] }, async (req) => {
+    const { shop_id, user_id } = authOf(req);
+    const { id } = IdParams.parse(req.params);
+    const b = StockChangeBody.parse(req.body);
+    const item = await withTenant(shop_id, async (tx) => {
+      // Locked, so a sale in the same moment is counted before or after this change, never lost.
+      const [cur] = await tx.$queryRaw<{ stock_count: number | null }[]>`
+        SELECT stock_count FROM menu_items WHERE id = ${id}::uuid AND deleted_at IS NULL FOR UPDATE`;
+      if (!cur) return null;
+      const from = cur.stock_count;
+      const to = "set" in b ? b.set : (from ?? 0) + b.add;
+      if (to !== null && to > 100_000) throw badRequest("That count is too high.");
+      if (to !== from) await tx.stockChange.create({ data: { shop_id, item_id: id, from_count: from, to_count: to, actor_user_id: user_id } });
+      const available = to === 0 ? { available: false } : from === 0 ? { available: true } : {};
+      return tx.menuItem.update({ where: { id }, data: { stock_count: to, ...available } });
+    });
+    if (!item) throw notFound("Menu item");
+    publish(shop_id, { type: "menu.updated", item_id: id });
+    req.log.info({ item_id: id, stock_count: item.stock_count }, "stock changed");
+    return { item };
+  });
+
+  app.get("/owner/menu/:id/stock", { preHandler: [requireOwner, requireFullTier] }, async (req) => {
+    const { shop_id } = authOf(req);
+    const { id } = IdParams.parse(req.params);
+    const changes = await withTenant(shop_id, (tx) =>
+      tx.stockChange.findMany({ where: { item_id: id }, orderBy: { created_at: "desc" }, take: 20, include: { actor: { select: { name: true } } } }),
+    );
+    return { changes: changes.map((c) => ({ at: c.created_at.toISOString(), from: c.from_count, to: c.to_count, by: c.actor.name })) };
   });
 
   /** Soft delete. The name is suffixed so the owner can re-add a dish with the same name later. */

@@ -10,6 +10,7 @@ export type ShopEvent =
   | { type: "order.items"; order_id: string }
   | { type: "session.updated"; session_id: string }
   | { type: "menu.updated"; item_id: string }
+  | { type: "shop.updated" }
   | { type: "device.revoked"; device_id: string };
 
 const emitter = new EventEmitter();

@@ -17,7 +17,7 @@ const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; " +
   "manifest-src 'self'; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-export function serveStatic(app: FastifyInstance, prefix: "/staff" | "/owner" | "/site", files: string[], opts: { indexAt?: string } = {}): void {
+export function serveStatic(app: FastifyInstance, prefix: "/staff" | "/owner" | "/admin" | "/site", files: string[], opts: { indexAt?: string } = {}): void {
   const dir = new URL(`../../public${prefix}/`, import.meta.url);
   if (!opts.indexAt) app.get(prefix, async (_req, reply) => reply.redirect(`${prefix}/`, 301));
   for (const f of files) {

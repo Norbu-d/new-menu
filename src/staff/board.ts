@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { OrderStatus } from "@prisma/client";
-import { authOf, requireStaff } from "../auth/guard.js";
+import { authOf, requireStaffEvenPaused } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
+import { returnStock } from "../orders/stock.js";
 import { TransitionBody, TransitionParams } from "./schemas.js";
 import { buildSnapshot } from "./snapshot.js";
 
@@ -25,9 +26,9 @@ type Outcome =
   | { kind: "stale"; current: OrderStatus };
 
 export async function boardRoutes(app: FastifyInstance): Promise<void> {
-  app.get("/staff/snapshot", { preHandler: requireStaff }, async (req) => buildSnapshot(authOf(req).shop_id));
+  app.get("/staff/snapshot", { preHandler: requireStaffEvenPaused }, async (req) => buildSnapshot(authOf(req).shop_id));
 
-  app.post("/staff/orders/:id/transition", { preHandler: requireStaff }, async (req, reply) => {
+  app.post("/staff/orders/:id/transition", { preHandler: requireStaffEvenPaused }, async (req, reply) => {
     const auth = authOf(req);
     const { id } = TransitionParams.parse(req.params);
     const body = TransitionBody.parse(req.body);
@@ -65,6 +66,7 @@ export async function boardRoutes(app: FastifyInstance): Promise<void> {
           ...(body.to === "served" || body.to === "cancelled" ? { completed_at: now } : {}),
         },
       });
+      if (body.to === "cancelled") await returnStock(tx, await tx.orderItem.findMany({ where: { order_id: id } }));
       await tx.orderEvent.create({
         data: {
           id: body.action_id,

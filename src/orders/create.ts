@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { Prisma, type MenuItem, type Shop, type Table } from "@prisma/client";
+import { Prisma, type MenuItem, type Order, type Shop, type Table } from "@prisma/client";
 import { withTenant, type Tx } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { businessDayStart } from "../lib/businessDay.js";
@@ -10,6 +10,7 @@ import { limitOrder } from "../lib/ratelimit.js";
 import { findActiveTable, findShopBySlug, readCustomerId } from "../menu/context.js";
 import { MenuParams } from "../menu/schemas.js";
 import { CreateOrderBody } from "./schemas.js";
+import { takeStock } from "./stock.js";
 import { forwardOrder } from "../sink/forward.js";
 
 export const newPublicId = (): string => randomBytes(9).toString("base64url"); // 12 chars, 72 bits
@@ -30,11 +31,12 @@ type Created = { public_id: string; short_code: string; order_id: string; create
  *  - replay the same client_ref -> return the existing order (flaky 4G retries),
  *  - refuse unavailable / deleted items server-side,
  *  - join the table's open session or open one (unique partial index backs this up),
- *  - snapshot price and GST rate onto every line, append the creation event.
+ *  - snapshot price and GST rate onto every line, append the creation event,
+ *  - lower the stock of counted items (orders/stock.ts); a replay returns earlier, so never twice.
  */
 export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody): Promise<Created> {
   const result = await withTenant(shop.id, async (tx): Promise<Created> => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shop.id}, 7301))`;
+    await lockShopOrders(tx, shop.id);
 
     const existing = await tx.order.findUnique({
       where: { shop_id_client_ref: { shop_id: shop.id, client_ref: body.client_ref } },
@@ -49,38 +51,7 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
     const byId = await loadOrderable(tx, lines);
 
     const session = await openOrJoinSession(tx, shop.id, table.id);
-    const n = await tx.order.count({ where: { created_at: { gte: businessDayStart(new Date(), shop.business_day_cutoff) } } });
-
-    const order = await tx.order.create({
-      data: {
-        shop_id: shop.id,
-        public_id: newPublicId(),
-        session_id: session.id,
-        table_id: table.id,
-        short_code: shortCodeFor(n + 1),
-        client_ref: body.client_ref,
-      },
-    });
-    await tx.orderItem.createMany({
-      data: lines.map((l) => {
-        const m = byId.get(l.item_id)!;
-        const rate = effectiveGstRate(shop, m);
-        const gst = lineGst(m.price, l.qty, rate, shop.prices_include_gst);
-        const listed = m.price.mul(l.qty);
-        return {
-          shop_id: shop.id,
-          order_id: order.id,
-          item_id: m.id,
-          name_snapshot: m.name,
-          price_snapshot: m.price,
-          gst_rate_snapshot: rate,
-          gst_amount: gst,
-          line_total: shop.prices_include_gst ? listed : listed.add(gst),
-          qty: l.qty,
-          note: l.note || null,
-        };
-      }),
-    });
+    const order = await addOrder(tx, shop, { tableId: table.id, sessionId: session.id, clientRef: body.client_ref, lines, byId });
     await tx.orderEvent.create({
       data: { shop_id: shop.id, order_id: order.id, from_status: null, to_status: "pending", reason: "customer order" },
     });
@@ -91,6 +62,52 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
     publish(shop.id, { type: "order.created", order_id: result.order_id, short_code: result.short_code, table_label: table.label });
   }
   return result;
+}
+
+/** One order at a time per shop: bills are opened or joined, short codes counted and stock taken in turn. */
+export const lockShopOrders = (tx: Tx, shopId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shopId}, 7301))`;
+
+type Line = ReturnType<typeof mergeLines>[number];
+
+/** Price, GST rate and name frozen from the menu row as it is now. */
+export function orderLine(shop: Shop, m: MenuItem, l: Line) {
+  const rate = effectiveGstRate(shop, m);
+  const gst = lineGst(m.price, l.qty, rate, shop.prices_include_gst);
+  const listed = m.price.mul(l.qty);
+  return {
+    item_id: m.id,
+    name_snapshot: m.name,
+    price_snapshot: m.price,
+    gst_rate_snapshot: rate,
+    gst_amount: gst,
+    line_total: shop.prices_include_gst ? listed : listed.add(gst),
+    qty: l.qty,
+    note: l.note || null,
+  };
+}
+
+/** The order row and its lines, stock lowered. Needs lockShopOrders. `served`: a counter sale, handed over already. */
+export async function addOrder(
+  tx: Tx, shop: Shop,
+  o: { tableId: string; sessionId: string; clientRef: string; lines: Line[]; byId: Map<string, MenuItem>; served?: Date },
+): Promise<Order> {
+  const counted = await takeStock(tx, o.lines, o.byId);
+  const n = await tx.order.count({ where: { created_at: { gte: businessDayStart(new Date(), shop.business_day_cutoff) } } });
+  const order = await tx.order.create({
+    data: {
+      shop_id: shop.id,
+      public_id: newPublicId(),
+      session_id: o.sessionId,
+      table_id: o.tableId,
+      short_code: shortCodeFor(n + 1),
+      client_ref: o.clientRef,
+      ...(o.served ? { status: "served", accepted_at: o.served, completed_at: o.served } : {}),
+    },
+  });
+  await tx.orderItem.createMany({
+    data: o.lines.map((l) => ({ shop_id: shop.id, order_id: order.id, stock_taken: counted.has(l.item_id), ...orderLine(shop, o.byId.get(l.item_id)!, l) })),
+  });
+  return order;
 }
 
 /**

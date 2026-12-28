@@ -18,7 +18,8 @@
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:app-role": "docker compose -f docker-compose.dev.yml exec -T db psql -U qrmenu -d qrmenu -c \"ALTER ROLE qrmenu_app LOGIN PASSWORD 'qrmenu_app'\"",
     "test": "node --env-file=.env --env-file=.env.test --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
-    "new-shop": "tsx --env-file=.env src/onboard/cli.ts"
+    "new-shop": "tsx --env-file=.env src/onboard/cli.ts",
+    "new-admin": "tsx --env-file=.env src/admin/cli.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

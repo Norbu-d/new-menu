@@ -22,13 +22,23 @@ A no-login customer flow: scan, see the menu, order, see a running total and a s
 - Tests: `tests/ordering.test.ts` (incl. 100 KB gzip budget on a 120-item menu, concurrent first orders,
   XSS escaping) + `tests/money.test.ts`. 49 tests green.
 
+### Added after the phase closed
+- White "Sport" redesign of all three UIs; credited dish photos (`public/dishes`, `src/menu/photos.ts`).
+- `src/menu/bookScript.ts` -> the menu turns like a book, with a swipe hint (D-27).
+- `src/orders/status.ts` -> guests cancel their own order until it is accepted (D-25). The page now updates
+  in place and stays up when the connection drops.
+- `src/site/index.ts` + `public/site/` -> landing page at / with an order demo; plans have no prices yet.
+- `src/menu/render.ts` -> the menu fits 320 px phones; the cart's total and send button stay in view.
+- `src/menu/cartScript.ts`, `src/orders/create.ts` -> dishes added after "No connection" go out as a
+  second order, nothing sent twice; an order sent while a bill is being paid starts a new bill.
+
 ## Remaining
 - (none)
 
 ## Notes for later phases
 - `order.created` is published after commit on `src/events/bus.ts`; Phase 4 SSE subscribes there.
-- Short codes reset per business day (A1..A99, B1..). Status page polls via meta refresh, no JS.
-- Not browser-tested yet: click-through the cart on a real phone before the demo video.
+- Short codes reset per business day (A1..A99, B1..). 
+- Clicked through in headless Edge; the real-phone check is in Phase 10.
 
 ## Gotchas
 - The running total on the customer's phone is the anti-skimming mechanism — the customer becomes the

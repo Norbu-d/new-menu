@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { Prisma, type Shop } from "@prisma/client";
 import { z } from "zod";
-import { authOf, requireOwner, requireStaff } from "../auth/guard.js";
+import { authOf, requireOwner, requireStaffEvenPaused } from "../auth/guard.js";
 import { withTenant, type Tx } from "../db/tenant.js";
 import { businessDate } from "../lib/businessDay.js";
 import { AppError, badRequest } from "../lib/errors.js";
@@ -65,6 +65,13 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
     .sort((a, b) => Number(b.total) - Number(a.total));
   const credited = (await tx.creditNote.aggregate({ where: { issued_at: { gte: start, lt: end } }, _sum: { total: true } }))._sum.total ?? ZERO;
 
+  // Already inside the billed figures above: shown apart so the owner sees what the counter sold.
+  const counter = await tx.tableSession.aggregate({
+    where: { status: "paid", paid_at: { gte: start, lt: end }, table: { is_counter: true } },
+    _sum: { total: true },
+    _count: true,
+  });
+
   const [unbilledRow] = await tx.$queryRaw<{ v: Prisma.Decimal | null; tables: number }[]>`
     SELECT coalesce(sum(oi.line_total), 0) AS v, count(DISTINCT s.id)::int AS tables
     FROM orders o
@@ -88,6 +95,7 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
     date,
     served_revenue: money(servedRevenue),
     billed: { bills, cash: money(byMethod.cash), online: money(byMethod.online), other: money(byMethod.other), total: money(billed), online_apps: onlineApps },
+    counter_sales: { bills: counter._count, total: money(counter._sum.total) },
     credit_notes: money(credited),
     unbilled_served: { value: money(unbilled), tables: unbilledRow?.tables ?? 0 },
     expected: { cash: money(byMethod.cash), bank: money(byMethod.online.add(byMethod.other)) },
@@ -142,7 +150,7 @@ export async function reconcileRoutes(app: FastifyInstance): Promise<void> {
    * Staff declare the counted cash for the current business day. BLIND: the response never contains
    * the expected figure, and a worker can declare only once per day (the owner can correct it).
    */
-  app.post("/staff/cash-declaration", { preHandler: requireStaff }, async (req) => {
+  app.post("/staff/cash-declaration", { preHandler: requireStaffEvenPaused }, async (req) => {
     const { shop_id, user_id, role } = authOf(req);
     const { amount } = CashDeclarationBody.parse(req.body);
     return withTenant(shop_id, async (tx) => {

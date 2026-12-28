@@ -15,6 +15,7 @@ export async function buildSnapshot(shopId: string) {
     const since = new Date(Date.now() - RECENT_MS);
     const orders = await tx.order.findMany({
       where: {
+        table: { is_counter: false }, // counter sales were handed over already: nothing for the kitchen
         OR: [{ status: { in: ["pending", "preparing"] } }, { status: { in: ["served", "cancelled"] }, completed_at: { gte: since } }],
       },
       orderBy: { created_at: "asc" },
@@ -28,7 +29,7 @@ export async function buildSnapshot(shopId: string) {
       },
     });
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
-    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
+    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
     const open = await tx.tableSession.findMany({
       where: { status: "open" },
       orderBy: { opened_at: "asc" },
@@ -54,10 +55,11 @@ export async function buildSnapshot(shopId: string) {
     const menu = await tx.menuItem.findMany({
       where: { deleted_at: null },
       orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, category: true, available: true },
+      select: { id: true, name: true, category: true, available: true, price: true, stock_count: true },
     });
     return {
       server_time: new Date().toISOString(),
+      paused: shop.status === "suspended",
       orders: orders.map((o) => ({
         id: o.id,
         short_code: o.short_code,
@@ -69,7 +71,7 @@ export async function buildSnapshot(shopId: string) {
         items: o.items.map(({ item, ...i }) => ({ ...i, drink: DRINK_SECTION.test(item.category) })),
       })),
       sessions,
-      menu,
+      menu: menu.map((m) => ({ ...m, price: m.price.toFixed(2), drink: DRINK_SECTION.test(m.category) })),
     };
   });
 }

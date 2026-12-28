@@ -178,3 +178,17 @@ dialog .danger{background:var(--ink);color:#fff;text-align:center}
 .rmv .seg{display:flex;gap:6px;margin:14px 0 6px}
 .rmv .seg button{margin:0;text-align:center;font-weight:700}
 .rmv .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+
+/* counter sale: steppers, and a pay bar that stays in reach */
+.left{display:block;color:var(--muted);font-weight:600;font-size:.82rem}
+.mi.picked{box-shadow:0 0 0 2px var(--red)}.mi.sold{background:#ECF7EF}
+.stepper{display:flex;align-items:center;gap:4px;flex:none}
+.stepper b{min-width:2em;text-align:center;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.mi .st{min-width:48px;min-height:46px;background:var(--soft);font-size:1.4rem;line-height:1}
+.mi .st:disabled{opacity:.35}
+.toggle{display:block;width:100%;min-height:46px;margin:12px 0;border:0;border-radius:14px;background:none;color:var(--ink2);font-weight:650;text-decoration:underline}
+.salebar{position:sticky;bottom:8px;z-index:4;margin-top:14px;padding:12px 14px;background:#fff;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 -6px 30px rgba(20,20,23,.16)}
+.salebar p{display:flex;justify-content:space-between;align-items:center;margin:0;font-size:1.1rem}
+.salebar .clear{border:0;background:none;min-height:40px;color:var(--muted);font-weight:650;text-decoration:underline}
+.counter .card{max-width:none;margin:0}
+@media(max-width:720px){#tabs button{padding:10px 4px;font-size:.92rem}}

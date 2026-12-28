@@ -283,3 +283,8 @@ td.n,th.n{text-align:right}
 @media(max-width:720px){.brand-row{grid-template-columns:1fr}}
 .np{display:flex;flex-direction:column;gap:6px;font-size:.82rem;font-weight:600;color:var(--ink2)}
 .np .ph-btn{width:76px;height:52px}
+
+/* stock counts on the menu page */
+.stock{align-self:flex-start;margin-top:6px}.stock.none{color:var(--bad)}
+.stock-row{margin-top:14px;flex-wrap:nowrap}.stock-row > .btn{flex:none!important}
+.stock-log{margin:6px 0 0;padding-left:18px;font-size:.85rem;color:var(--ink2)}

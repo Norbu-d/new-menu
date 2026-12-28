@@ -9,6 +9,7 @@ import { formatNu } from "../lib/money.js";
 import { MENU_CSS, renderBill } from "../menu/render.js";
 import { PublicIdParams } from "./schemas.js";
 import { loadSessionView } from "./sessionView.js";
+import { returnStock } from "./stock.js";
 
 const STEPS = ["pending", "preparing", "served"] as const;
 const STEP_LABEL = { pending: "Received", preparing: "Preparing", served: "Served" } as const;
@@ -114,6 +115,7 @@ ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p cla
       }
       const now = new Date();
       await tx.order.update({ where: { id: order.id }, data: { status: "cancelled", completed_at: now } });
+      await returnStock(tx, await tx.orderItem.findMany({ where: { order_id: order.id } }));
       await tx.orderEvent.create({
         data: { id: randomUUID(), shop_id: shopId, order_id: order.id, from_status: "pending", to_status: "cancelled", reason: "Cancelled by the guest", created_at: now },
       });

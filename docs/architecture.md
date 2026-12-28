@@ -5,7 +5,7 @@ One Fastify process, one Postgres database, all shops (multi-tenant by `shop_id`
 Customer menu is server-rendered from the same origin as the API — not a separate static host,
 so a shop stays usable when Bhutan's international link drops. See `docs/decisions.md` D-02.
 
-## Folder structure (target)
+## Folder structure
 ```
 prisma/          schema.prisma, migrations/, seed.ts
 src/
@@ -19,18 +19,24 @@ src/
     pin.ts       staff PIN verify, bound to a registered device
     device.ts    device registration, revocation, refresh-token rotation
     guard.ts     preHandler hooks: requireOwner, requireStaff
+    loginLimit.ts  pause after repeated wrong owner passwords (D-22)
   menu/
     public.ts    GET /m/:slug/t/:token  -> rendered menu + open session total
     render.ts    HTML template, inline critical CSS, no framework
+    cartScript.ts, bookScript.ts  cart and page-turn scripts; photos.ts  stock dish photos
   orders/
     create.ts    POST customer order -> opens or joins a table_session
     status.ts    GET /order/:publicId  -> customer status page
+    stock.ts     lowers and returns optional stock counts (D-31)
   staff/
     board.ts     state machine + GET /staff/snapshot; snapshot.ts builds the board payload
     ui.ts        serves public/staff (PWA shell: app.js, sw.js, manifest)
-    menu.ts      availability toggle
+    menu.ts      availability toggle; lines.ts  take one dish off an order (D-23)
+    counter.ts   counter sale: order + paid bill in one step (D-31)
+  admin/         super admin page: auth.ts, totp.ts, shops.ts, cli.ts (npm run new-admin), D-29
   billing/
     session.ts   close session, compute subtotal/GST/total, mark settled
+    compute.ts   the bill arithmetic, shared by receipt and staff board; paymentApps.ts  bank names
   invoices/
     serial.ts    gapless per-shop invoice serial (counter row, FOR UPDATE)
     render.ts    80mm thermal + A5 PDF bill, "TAX INVOICE" when gst_registered
@@ -47,15 +53,19 @@ src/
     index.ts     OrderSink interface + adapter registry (lite tiers); types.ts shared types
     telegram.ts  adapter: one platform bot, token in server config only
     forward.ts   validate + price server-side, forward, in-memory idempotency; owner test message
+  media/images.ts  owner photo uploads, stored in Postgres (D-26)
+  onboard/       npm run new-shop: cli.ts, csv.ts, newShop.ts (runs as the owner database role)
+  site/index.ts  landing page
   tiers/
     gate.ts      onRoute hook: requireFullTier on every /owner, /staff route not allow-listed
   lib/
     errors.ts    AppError + central handler
     ratelimit.ts per table-token + device cookie (NOT per IP)
+public/          staff/, owner/ and admin/ web apps, site/ landing page, dishes/ stock photos
 tests/           node:test suites (npm test), fixtures via the owner role
 docs/            this folder
-ops/             deploy.sh, backup.sh, restore-test.sh, set-app-role-password.mjs, set-tier.mjs
-Dockerfile, docker-compose.yml, Caddyfile
+ops/             deploy.sh, backup.sh, backup-neon.sh, restore-test.sh, set-app-role-password.mjs, set-tier.mjs, render-start.mjs
+Dockerfile, docker-compose.yml, Caddyfile (VPS), render.yaml (Render + Neon)
 ```
 
 ## How modules connect
@@ -74,5 +84,9 @@ Dockerfile, docker-compose.yml, Caddyfile
 - **Every DB call** for shop data goes through `db/tenant.ts` so RLS sees the right `app.shop_id`.
   A query that bypasses it is a tenancy bug.
 
+- **Operator path:** `admin/` is a third, separate login (D-29). It reaches other shops only through narrow
+  database functions, each of which checks the operator session and writes the action log. The commands
+  (`onboard/`, `ops/set-tier.mjs`, `admin/cli.ts`) run as the owner database role.
+
 ## Request boundary
-`config.ts` -> Caddy (TLS) -> Fastify -> zod parse -> guard (sets shop_id) -> handler -> `withTenant` -> Postgres (RLS).
+`config.ts` -> Caddy or Render (TLS) -> Fastify -> zod parse -> guard (sets shop_id) -> handler -> `withTenant` -> Postgres (RLS).

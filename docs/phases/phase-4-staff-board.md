@@ -19,12 +19,19 @@ A live order list on a cheap tablet that survives a dropped connection and canno
   order is accepted or cancelled, 60 px touch targets, big short codes. `sw.js` caches the shell only.
 - `tests/staff.test.ts` -> transitions, replay, stale, fraud-signature event, cross-shop, real-socket SSE.
 
+### Added after the phase closed
+- `src/staff/lines.ts` -> staff or owner take one dish off an order, logged (D-23).
+- `public/staff/` -> board rebuilt after a 20-order rush: New beside Cooking, to-cook strip, quieter alarm
+  (D-24). Lanes no longer overlap on phones, and the strip keeps its scroll position.
+- `src/staff/snapshot.ts` -> the Bills tab shows the receipt's own total, service charge included.
+- `src/events/sse.ts` -> an order placed while the board is connecting is no longer missed.
+
 ## Remaining
 - (none) — Caddy `flush_interval -1` for `/staff/events` is written with the Caddyfile in Phase 7.
 
 ## Notes for later phases
 - Phase 6: "cancel after accept" = `order_events` with `to_status = cancelled AND from_status <> 'pending'`.
-- Not browser-tested yet: try the board on the actual counter tablet (audio unlock, PWA install, offline).
+- Clicked through in headless Edge; the real-tablet check is in Phase 10.
 
 ## Gotchas
 - Cancellation **after** an order reaches `preparing` is the fraud signature. Record it as a distinct

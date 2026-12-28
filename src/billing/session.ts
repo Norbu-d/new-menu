@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Prisma, Shop } from "@prisma/client";
-import { authOf, requireOwner, requireStaff } from "../auth/guard.js";
+import { authOf, requireOwner, requireStaffEvenPaused } from "../auth/guard.js";
 import { withTenant, type Tx } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError, notFound } from "../lib/errors.js";
@@ -66,11 +66,66 @@ function sendDoc(reply: FastifyReply, doc: InvoiceDoc, format: "json" | "pdf" | 
   return { document: doc };
 }
 
+/**
+ * Settle one open bill inside the caller's transaction: totals, the next gapless serial, the frozen
+ * document. Used by the Bills screen and by counter sales (src/staff/counter.ts).
+ */
+export async function issueBill(
+  tx: Tx, auth: { shop_id: string; user_id: string }, id: string,
+  { payment_method, payment_app }: Pick<CloseBody, "payment_method" | "payment_app">,
+): Promise<InvoiceDoc> {
+  await lockSession(tx, id);
+  const s = await loadSession(tx, id);
+  if (!s) throw notFound("Session");
+  if (s.status !== "open") throw new AppError("ALREADY_CLOSED", 409, "This bill is already closed");
+  const busy = inKitchen(s);
+  if (busy) throw new AppError("ORDERS_IN_PROGRESS", 409, `${busy} order(s) are still in the kitchen. Serve or cancel them first.`);
+  const lines = servedLines(s);
+  if (!lines.length) throw new AppError("NOTHING_TO_BILL", 409, "Nothing was served on this table. Void the session instead.");
+
+  const shop = await tx.shop.findUniqueOrThrow({ where: { id: auth.shop_id } });
+  if (shop.gst_registered && !shop.tin) {
+    throw new AppError("TIN_MISSING", 409, "The shop is GST-registered but has no TIN. The owner must add it before tax invoices can be issued.");
+  }
+  const bill = computeBill(lines, shop);
+  const serial = shop.gst_registered ? await nextSerial(tx, auth.shop_id, "invoice") : null;
+  const now = new Date();
+  const issued = buildDoc({
+    kind: serial != null ? "tax_invoice" : "bill",
+    shop,
+    table: s.table.label,
+    bill,
+    number: serial != null ? formatSerial(shop.invoice_prefix, serial) : null,
+    issuedAt: now,
+    paymentMethod: payment_method,
+    paymentApp: payment_app,
+  });
+  await tx.tableSession.update({
+    where: { id },
+    data: {
+      status: "paid",
+      closed_at: now,
+      paid_at: now,
+      payment_method,
+      payment_app,
+      subtotal: bill.subtotal,
+      gst_total: bill.gst_total,
+      service_charge: bill.service_charge,
+      rounding: bill.rounding,
+      total: bill.total,
+      invoice_serial: serial,
+      closed_by: auth.user_id,
+      bill_snapshot: issued as unknown as Prisma.InputJsonValue,
+    },
+  });
+  return issued;
+}
+
 export async function billingRoutes(app: FastifyInstance): Promise<void> {
   // Bill / invoice for a session, as JSON, PDF (A5) or ESC/POS (80 mm). Printable before payment.
   for (const format of ["json", "pdf", "escpos"] as const) {
     const suffix = format === "json" ? "" : `.${format}`;
-    app.get(`/staff/sessions/:id/bill${suffix}`, { preHandler: requireStaff }, async (req, reply) => {
+    app.get(`/staff/sessions/:id/bill${suffix}`, { preHandler: requireStaffEvenPaused }, async (req, reply) => {
       const { shop_id } = authOf(req);
       const { id } = SessionParams.parse(req.params);
       const doc = await withTenant(shop_id, async (tx) => {
@@ -95,58 +150,12 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   }
 
   /** Take payment and issue the bill / tax invoice. */
-  app.post("/staff/sessions/:id/close", { preHandler: requireStaff }, async (req) => {
+  app.post("/staff/sessions/:id/close", { preHandler: requireStaffEvenPaused }, async (req) => {
     const auth = authOf(req);
     const { id } = SessionParams.parse(req.params);
     const { payment_method, payment_app } = CloseBody.parse(req.body);
 
-    const doc = await withTenant(auth.shop_id, async (tx) => {
-      await lockSession(tx, id);
-      const s = await loadSession(tx, id);
-      if (!s) throw notFound("Session");
-      if (s.status !== "open") throw new AppError("ALREADY_CLOSED", 409, "This bill is already closed");
-      const busy = inKitchen(s);
-      if (busy) throw new AppError("ORDERS_IN_PROGRESS", 409, `${busy} order(s) are still in the kitchen. Serve or cancel them first.`);
-      const lines = servedLines(s);
-      if (!lines.length) throw new AppError("NOTHING_TO_BILL", 409, "Nothing was served on this table. Void the session instead.");
-
-      const shop = await tx.shop.findUniqueOrThrow({ where: { id: auth.shop_id } });
-      if (shop.gst_registered && !shop.tin) {
-        throw new AppError("TIN_MISSING", 409, "The shop is GST-registered but has no TIN. The owner must add it before tax invoices can be issued.");
-      }
-      const bill = computeBill(lines, shop);
-      const serial = shop.gst_registered ? await nextSerial(tx, auth.shop_id, "invoice") : null;
-      const now = new Date();
-      const issued = buildDoc({
-        kind: serial != null ? "tax_invoice" : "bill",
-        shop,
-        table: s.table.label,
-        bill,
-        number: serial != null ? formatSerial(shop.invoice_prefix, serial) : null,
-        issuedAt: now,
-        paymentMethod: payment_method,
-        paymentApp: payment_app,
-      });
-      await tx.tableSession.update({
-        where: { id },
-        data: {
-          status: "paid",
-          closed_at: now,
-          paid_at: now,
-          payment_method,
-          payment_app,
-          subtotal: bill.subtotal,
-          gst_total: bill.gst_total,
-          service_charge: bill.service_charge,
-          rounding: bill.rounding,
-          total: bill.total,
-          invoice_serial: serial,
-          closed_by: auth.user_id,
-          bill_snapshot: issued as unknown as Prisma.InputJsonValue,
-        },
-      });
-      return issued;
-    });
+    const doc = await withTenant(auth.shop_id, (tx) => issueBill(tx, auth, id, { payment_method, payment_app }));
 
     publish(auth.shop_id, { type: "session.updated", session_id: id });
     req.log.info({ session_id: id, number: doc.number, total: doc.total, payment_method, payment_app, device_id: auth.device_id }, "session closed");
@@ -154,7 +163,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Close a session with nothing served (walk-out before food, all cancelled). Consumes no serial. */
-  app.post("/staff/sessions/:id/void", { preHandler: requireStaff }, async (req) => {
+  app.post("/staff/sessions/:id/void", { preHandler: requireStaffEvenPaused }, async (req) => {
     const auth = authOf(req);
     const { id } = SessionParams.parse(req.params);
     const { reason } = VoidBody.parse(req.body ?? {});

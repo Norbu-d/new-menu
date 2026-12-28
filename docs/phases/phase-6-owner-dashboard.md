@@ -21,12 +21,19 @@ The differentiator: an absentee owner can see revenue and spot skimming in under
 - `tests/owner.test.ts` -> sweep of every `/owner` route = 403 for workers, variance scenario,
   01:30 cutoff, pagination completeness, QR regeneration. 100 tests green.
 
+### Added after the phase closed
+- `src/owner/account.ts` -> owners change their password and the staff PIN in Settings.
+- `src/owner/orders.ts` -> owner cancels a served order, takes a dish off it, or refunds a paid bill.
+- `src/media/images.ts` -> logo, cover and dish photo uploads, dish descriptions (D-26).
+- `src/onboard/` -> `npm run new-shop`, one shop or a batch from spreadsheets (`docs/onboarding.md`).
+- `src/owner/tables.ts` -> tables sort T2 before T10 in the list and on the QR sheet.
+
 ## Remaining
 - (none)
 
 ## Notes for later phases
 - Set `PUBLIC_BASE_URL` in production: it is printed into every table QR code.
-- Owner UI not browser-tested yet; click through it once before the demo video.
+- Owner UI clicked through in headless Edge; the real-printer check is in Phase 10.
 
 ## Gotchas
 - A late-night restaurant closes after midnight. Without the configurable cutoff, every revenue report

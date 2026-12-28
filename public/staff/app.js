@@ -71,7 +71,7 @@
 
   // ---------- login / setup ----------
   function showPin(msg) {
-    stopLive(); S.token = null; $("#tabs").hidden = true; $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
+    stopLive(); S.token = null; $("#paused").hidden = true; $("#tabs").hidden = true; $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
     var pin = "", dots = h("div", { cls: "dots", text: "" }), err = h("p", { cls: "err", text: msg || "" });
     function key(d) { return h("button", { type: "button", text: d, on: { click: function () { unlockAudio(); if (pin.length < 8) { pin += d; dots.textContent = "•".repeat(pin.length); } } } }); }
     var pad = h("div", { cls: "pad" });
@@ -204,10 +204,12 @@
   var seen = {}, seenReady = false;
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
+    $("#paused").hidden = !S.snap.paused;
     var strip = app.querySelector(".ad-list"), stripAt = strip ? strip.scrollLeft : 0;
     clear(app);
     if (S.tab === "menu") return renderMenu();
     if (S.tab === "bills") return renderBills();
+    if (S.tab === "counter") return renderCounter();
     var pending = [], cooking = [], done = [];
     S.snap.orders.forEach(function (o) { var st = effective(o).status; (st === "pending" ? pending : st === "preparing" ? cooking : done).push(o); });
     done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
@@ -386,11 +388,11 @@
     wrap.appendChild(h("p", { cls: "muted", text: "Tap to mark a dish sold out. Customers cannot order sold-out dishes." }));
     S.snap.menu.forEach(function (m) {
       if (m.category !== cat) { cat = m.category; wrap.appendChild(h("h3", { text: cat })); }
-      wrap.appendChild(h("div", { cls: "mi" }, h("span", { text: m.name }),
+      wrap.appendChild(h("div", { cls: "mi" }, h("span", null, m.name, m.stock_count != null ? h("small", { cls: "left", text: m.stock_count + " left" }) : null),
         h("button", { type: "button", cls: m.available ? "on" : "off", text: m.available ? "Available" : "Sold out", on: { click: function (ev) {
           var b = ev.currentTarget; b.disabled = true;
           api("POST", "/staff/menu/" + m.id + "/availability", { available: !m.available }).then(function (r) {
-            if (r.ok) { m.available = r.body.item.available; render(); } else { toast("Could not change it. Try again."); b.disabled = false; }
+            if (r.ok) { m.available = r.body.item.available; render(); } else { toast((r.body && r.body.error && r.body.error.message) || "Could not change it. Try again."); b.disabled = false; }
           }).catch(function () { toast("Needs a connection."); b.disabled = false; });
         } } })));
     });
@@ -425,21 +427,22 @@
       openDoc(s.id, "pdf", tab);
     }).catch(function () { if (tab) tab.close(); toast("Needs a connection to close a bill."); });
   }
-  function payBill(s, method) {
+  // `take` is what to do once paid: close a table's bill, or record a counter sale.
+  function payBill(s, method, take) {
     var how = { cash: "cash", other: "another method" }[method];
-    ask("Table " + s.table + " paid Nu " + s.total_so_far + "?", "Paid by " + how + ". This closes the bill and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
-      closeBill(s, { payment_method: method });
+    ask((s.counter ? "Guest" : "Table " + s.table) + " paid Nu " + s.total_so_far + "?", "Paid by " + how + ". This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
+      take({ payment_method: method });
     });
   }
   // Online: tapping the app the customer paid with is the confirmation, so it stays two taps like cash.
-  function payOnline(s) {
+  function payOnline(s, take) {
     var d = h("dialog", { cls: "apps" });
     function shut() { d.close(); d.remove(); }
-    d.appendChild(h("h3", { text: "Table " + s.table + " paid Nu " + s.total_so_far + " online" }));
-    d.appendChild(h("p", { cls: "muted", text: "Check the payment on the customer's screen, then tap the app they paid with. This closes the bill and issues the receipt." }));
+    d.appendChild(h("h3", { text: (s.counter ? "Guest" : "Table " + s.table) + " paid Nu " + s.total_so_far + " online" }));
+    d.appendChild(h("p", { cls: "muted", text: "Check the payment on the customer's screen, then tap the app they paid with. This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt." }));
     var grid = h("div", { cls: "app-grid" });
     APPS.forEach(function (a) {
-      grid.appendChild(h("button", { type: "button", cls: a[0] === "other_app" ? "wide" : "", text: a[1], on: { click: function () { shut(); closeBill(s, { payment_method: "online", payment_app: a[0] }); } } }));
+      grid.appendChild(h("button", { type: "button", cls: a[0] === "other_app" ? "wide" : "", text: a[1], on: { click: function () { shut(); take({ payment_method: "online", payment_app: a[0] }); } } }));
     });
     d.appendChild(grid);
     d.appendChild(h("button", { type: "button", cls: "danger", text: "Not yet", on: { click: shut } }));
@@ -468,7 +471,7 @@
       } else {
         var pay = h("div", { cls: "acts" });
         [["cash", "Paid: Cash"], ["online", "Paid online"], ["other", "Other"]].forEach(function (m) {
-          var b = h("button", { type: "button", cls: m[0] === "other" ? "cancel" : "go", text: m[1], on: { click: function () { if (m[0] === "online") payOnline(s); else payBill(s, m[0]); } } });
+          var b = h("button", { type: "button", cls: m[0] === "other" ? "cancel" : "go", text: m[1], on: { click: function () { var take = function (body) { closeBill(s, body); }; if (m[0] === "online") payOnline(s, take); else payBill(s, m[0], take); } } });
           if (busy) b.disabled = true;
           pay.appendChild(b);
         });
@@ -477,6 +480,72 @@
       wrap.appendChild(c);
     });
     app.appendChild(wrap);
+  }
+
+  // ---------- counter sale (fridge drinks, shelf snacks: paid and handed over on the spot) ----------
+  // Needs a connection, like closing a bill. If the connection drops while a sale is being sent, nobody
+  // knows yet whether it was saved: the same sale (same client_ref) is kept and sent again, never a second one.
+  var sale = { qty: {}, all: false, last: null, busy: false };
+  try { sale.pending = JSON.parse(localStorage.getItem("counter-pending") || "null"); } catch (e) {}
+  function setPending(b) { sale.pending = b; try { if (b) localStorage.setItem("counter-pending", JSON.stringify(b)); else localStorage.removeItem("counter-pending"); } catch (e) {} }
+  function saleItems() { return S.snap.menu.filter(function (m) { return sale.qty[m.id] > 0; }).map(function (m) { return { item_id: m.id, qty: sale.qty[m.id] }; }); }
+  function errText(r, d) { return (r.body && r.body.error && r.body.error.message) || d; }
+  function sendSale(body) {
+    setPending(body); sale.busy = true; render();
+    api("POST", "/staff/counter-sales", body).then(function (r) {
+      sale.busy = false;
+      if (r.status >= 500) return render();
+      setPending(null);
+      if (r.ok) {
+        sale.qty = {}; sale.last = { id: r.body.session_id, text: "Sold: Nu " + r.body.document.total + (r.body.document.number ? ", invoice " + r.body.document.number : "") };
+        toast(sale.last.text);
+      } else toast(errText(r, "The sale was not saved."), 8000);
+      render();
+    }).catch(function () { sale.busy = false; render(); });
+  }
+  function takePayment(method, btn) {
+    var items = saleItems(); btn.disabled = true;
+    // The server works out the total, so service charge, GST and rounding match the receipt.
+    api("POST", "/staff/counter-sales/quote", { items: items }).then(function (r) {
+      btn.disabled = false;
+      if (!r.ok) return toast(errText(r, "Could not work out the total."), 6000);
+      var s = { counter: true, total_so_far: r.body.total };
+      var take = function (pay) { sendSale({ client_ref: uuid(), items: items, expected_total: r.body.total, payment_method: pay.payment_method, payment_app: pay.payment_app }); };
+      if (method === "online") payOnline(s, take); else payBill(s, method, take);
+    }).catch(function (e) { btn.disabled = false; if (e.message !== "auth" && e.message !== "upgrade") toast("Needs a connection to sell."); });
+  }
+  function renderCounter() {
+    var wrap = h("div", { cls: "menu counter" });
+    app.appendChild(wrap);
+    if (S.snap.paused) { wrap.appendChild(h("div", { cls: "empty", text: "Counter sales are off while the restaurant is paused." })); return; }
+    if (sale.pending) {
+      wrap.appendChild(h("div", { cls: "card" }, h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Nu " + sale.pending.expected_total })),
+        h("p", { text: sale.busy ? "Saving the sale…" : "The connection dropped, so this sale may or may not be saved. Tap below to finish it. It is never counted twice." }),
+        sale.busy ? null : h("div", { cls: "acts" }, h("button", { type: "button", cls: "go", text: "Finish this sale", on: { click: function () { sendSale(sale.pending); } } }))));
+      return;
+    }
+    wrap.appendChild(h("p", { cls: "muted", text: "For things handed over now. Nothing here goes to the kitchen." }));
+    if (sale.last) wrap.appendChild(h("div", { cls: "mi sold" }, h("span", { text: sale.last.text }), h("button", { type: "button", cls: "on", text: "Receipt", on: { click: function () { openDoc(sale.last.id, "pdf"); } } })));
+    var quick = S.snap.menu.filter(function (m) { return m.drink || m.stock_count != null || sale.qty[m.id]; });
+    var list = sale.all || !quick.length ? S.snap.menu : quick, cat = null, sum = 0, n = 0;
+    list.forEach(function (m) {
+      if (m.category !== cat) { cat = m.category; wrap.appendChild(h("h3", { text: cat })); }
+      var q = sale.qty[m.id] || 0, max = m.stock_count != null ? Math.min(50, m.stock_count) : 50, off = !m.available;
+      function step(d) { return function () { sale.qty[m.id] = Math.max(0, Math.min(max, q + d)); render(); }; }
+      var plus = h("button", { type: "button", cls: "st", "aria-label": "Add one " + m.name, text: "+", on: { click: step(1) } }), minus = h("button", { type: "button", cls: "st", "aria-label": "Take one " + m.name + " off", text: "−", on: { click: step(-1) } });
+      plus.disabled = off || q >= max; minus.disabled = !q;
+      sum += Number(m.price) * q; n += q;
+      wrap.appendChild(h("div", { cls: "mi" + (q ? " picked" : "") }, h("span", null, m.name, h("small", { cls: "left", text: "Nu " + m.price.replace(/\.00$/, "") + (off ? ", sold out" : m.stock_count != null ? ", " + m.stock_count + " left" : "") })),
+        h("span", { cls: "stepper" }, minus, h("b", { text: String(q) }), plus)));
+    });
+    if (quick.length && quick.length < S.snap.menu.length) wrap.appendChild(h("button", { type: "button", cls: "toggle", text: sale.all ? "Show drinks and counted items only" : "Show the whole menu", on: { click: function () { sale.all = !sale.all; render(); } } }));
+    if (!n) return;
+    var bar = h("div", { cls: "salebar" }, h("p", null, h("b", { text: n + (n === 1 ? " item" : " items") + ", Nu " + sum.toFixed(2).replace(/\.00$/, "") }), h("button", { type: "button", cls: "clear", text: "Clear", on: { click: function () { sale.qty = {}; render(); } } })));
+    var pay = h("div", { cls: "acts" });
+    [["cash", "Paid: Cash"], ["online", "Paid online"], ["other", "Other"]].forEach(function (p) {
+      pay.appendChild(h("button", { type: "button", cls: p[0] === "other" ? "cancel" : "go", text: p[1], on: { click: function (ev) { takePayment(p[0], ev.currentTarget); } } }));
+    });
+    bar.appendChild(pay); wrap.appendChild(bar);
   }
 
   // ---------- alert ----------

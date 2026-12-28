@@ -36,7 +36,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     return withTenant(shop_id, async (tx) => {
       const shop = await tx.shop.findUniqueOrThrow({ where: { id: shop_id } });
-      const tables = (await tx.table.findMany()).sort(byLabel);
+      const tables = (await tx.table.findMany({ where: { is_counter: false } })).sort(byLabel);
       return {
         tables: tables.map((t) => ({ id: t.id, label: t.label, active: t.active, token_version: t.token_version, url: tableUrl(shop, t), short_url: shortUrl(t) })),
       };
@@ -60,7 +60,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { id } = IdParams.parse(req.params);
     const b = TableUpdate.parse(req.body);
     try {
-      const t = await withTenant(shop_id, async (tx) => ((await tx.table.updateMany({ where: { id }, data: b })).count ? tx.table.findUnique({ where: { id } }) : null));
+      const t = await withTenant(shop_id, async (tx) => ((await tx.table.updateMany({ where: { id, is_counter: false }, data: b })).count ? tx.table.findUnique({ where: { id } }) : null));
       if (!t) throw notFound("Table");
       return { table: { id: t.id, label: t.label, active: t.active, token_version: t.token_version } };
     } catch (e) {
@@ -73,7 +73,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     const { id } = IdParams.parse(req.params);
     const res = await withTenant(shop_id, async (tx) => {
-      const t = await tx.table.findUnique({ where: { id } });
+      const t = await tx.table.findUnique({ where: { id, is_counter: false } });
       if (!t) return null;
       const updated = await tx.table.update({ where: { id }, data: { token: newToken(), token_version: { increment: 1 } } });
       return { t: updated, shop: await tx.shop.findUniqueOrThrow({ where: { id: shop_id } }) };
@@ -87,7 +87,7 @@ export async function ownerTableRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     const { id } = IdParams.parse(req.params);
     const url = await withTenant(shop_id, async (tx) => {
-      const t = await tx.table.findUnique({ where: { id } });
+      const t = await tx.table.findUnique({ where: { id, is_counter: false } });
       return t ? shortUrl(t) : null;
     });
     if (!url) throw notFound("Table");

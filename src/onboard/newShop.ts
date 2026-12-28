@@ -79,7 +79,8 @@ export function weakPin(p: string): boolean {
   return up || down;
 }
 
-function validate(input: NewShopInput): Required<Pick<NewShopInput, "name" | "slug" | "ownerEmail" | "tables" | "tier" | "invoicePrefix">> {
+/** Shared by the command line and the super admin page: the same rules, whoever adds the restaurant. */
+export function validateShop(input: NewShopInput): Required<Pick<NewShopInput, "name" | "slug" | "ownerEmail" | "tables" | "tier" | "invoicePrefix">> {
   const name = input.name.trim().replace(/\s+/g, " ");
   if (name.length < 2 || name.length > 80) throw new OnboardError("Restaurant name must be 2-80 characters.");
   const slug = (input.slug?.trim() || slugify(name)).toLowerCase();
@@ -99,7 +100,7 @@ function validate(input: NewShopInput): Required<Pick<NewShopInput, "name" | "sl
 }
 
 export async function onboardShop(db: PrismaClient, input: NewShopInput): Promise<NewShopResult> {
-  const v = validate(input);
+  const v = validateShop(input);
   const existing = await db.shop.findUnique({ where: { slug: v.slug } });
 
   // Owner login is by email alone; the same email on two shops makes login ambiguous (src/auth/owner.ts).
@@ -129,41 +130,55 @@ export async function onboardShop(db: PrismaClient, input: NewShopInput): Promis
         },
       });
       shopId = shop.id;
-      await tx.invoiceCounter.create({ data: { shop_id: shopId, next_serial: 1 } });
-      await tx.user.create({ data: { shop_id: shopId, role: "owner", email: v.ownerEmail, password_hash: ownerHash!, name: input.ownerName?.trim() || "Owner" } });
-      await tx.user.create({ data: { shop_id: shopId, role: "worker", pin_hash: pinHash!, name: "Counter Staff" } });
-      await tx.subscription.create({
-        data: { shop_id: shopId, plan: v.tier, status: "trialing", period_end: new Date(Date.now() + 30 * 24 * 3600 * 1000), amount: new Prisma.Decimal("0.00") },
-      });
     } else shopId = existing.id;
 
-    // Menu: upsert by name, in sheet order. Dishes missing from the sheet are left alone.
-    const menu = { added: 0, updated: 0, notInSheet: 0 };
-    if (input.menu?.length) {
-      const before = await tx.menuItem.findMany({ where: { shop_id: shopId, deleted_at: null }, select: { name: true } });
-      const had = new Set(before.map((b) => b.name));
-      for (const [i, it] of input.menu.entries()) {
-        const data = { name_dzongkha: it.name_dzongkha, price: new Prisma.Decimal(it.price), category: it.category, sort_order: i * 10, is_veg: it.is_veg, available: true, deleted_at: null };
-        await tx.menuItem.upsert({ where: { shop_id_name: { shop_id: shopId, name: it.name } }, update: data, create: { shop_id: shopId, name: it.name, ...data } });
-        if (had.has(it.name)) menu.updated++; else menu.added++;
-      }
-      const inSheet = new Set(input.menu.map((m) => m.name));
-      menu.notInSheet = before.filter((b) => !inSheet.has(b.name)).length;
-    }
-
-    // Tables T1..Tn: add the missing ones only, never touch existing tokens.
-    const have = new Set((await tx.table.findMany({ where: { shop_id: shopId }, select: { label: true } })).map((t) => t.label));
-    let added = 0;
-    for (let n = 1; n <= v.tables; n++) {
-      if (have.has(`T${n}`)) continue;
-      await tx.table.create({ data: { shop_id: shopId, label: `T${n}`, token: newToken() } });
-      added++;
-    }
-    const total = await tx.table.count({ where: { shop_id: shopId } });
-
+    const filled = await fillShop(tx, shopId, input, v, existing ? undefined : { ownerHash: ownerHash!, pinHash: pinHash! });
     return {
       status: existing ? "updated" : "created", shopId, name: existing?.name ?? v.name, slug: v.slug, ownerEmail: v.ownerEmail,
-      ownerPassword, staffPin, menuItems: menu, tables: { added, total },
+      ownerPassword, staffPin, ...filled,
     } satisfies NewShopResult;
   }, { timeout: 60_000 });
+}
+
+/**
+ * Everything inside the shop: logins (only for a new shop), menu and tables. Touches one shop's rows
+ * only, so it runs as the owner role (command line) or as the app role inside that tenant (admin page).
+ */
+export async function fillShop(
+  tx: Prisma.TransactionClient, shopId: string, input: NewShopInput, v: ReturnType<typeof validateShop>, logins?: { ownerHash: string; pinHash: string },
+): Promise<Pick<NewShopResult, "menuItems" | "tables">> {
+  if (logins) {
+    await tx.invoiceCounter.create({ data: { shop_id: shopId, next_serial: 1 } });
+    await tx.user.create({ data: { shop_id: shopId, role: "owner", email: v.ownerEmail, password_hash: logins.ownerHash, name: input.ownerName?.trim() || "Owner" } });
+    await tx.user.create({ data: { shop_id: shopId, role: "worker", pin_hash: logins.pinHash, name: "Counter Staff" } });
+    await tx.subscription.create({
+      data: { shop_id: shopId, plan: v.tier, status: "trialing", period_end: new Date(Date.now() + 30 * 24 * 3600 * 1000), amount: new Prisma.Decimal("0.00") },
+    });
+  }
+
+  // Menu: upsert by name, in sheet order. Dishes missing from the sheet are left alone.
+  const menu = { added: 0, updated: 0, notInSheet: 0 };
+  if (input.menu?.length) {
+    const before = await tx.menuItem.findMany({ where: { shop_id: shopId, deleted_at: null }, select: { name: true } });
+    const had = new Set(before.map((b) => b.name));
+    for (const [i, it] of input.menu.entries()) {
+      const data = { name_dzongkha: it.name_dzongkha, price: new Prisma.Decimal(it.price), category: it.category, sort_order: i * 10, is_veg: it.is_veg, available: true, deleted_at: null };
+      await tx.menuItem.upsert({ where: { shop_id_name: { shop_id: shopId, name: it.name } }, update: data, create: { shop_id: shopId, name: it.name, ...data } });
+      if (had.has(it.name)) menu.updated++; else menu.added++;
+    }
+    const inSheet = new Set(input.menu.map((m) => m.name));
+    menu.notInSheet = before.filter((b) => !inSheet.has(b.name)).length;
+  }
+
+  // Tables T1..Tn: add the missing ones only, never touch existing tokens.
+  const have = new Set((await tx.table.findMany({ where: { shop_id: shopId }, select: { label: true } })).map((t) => t.label));
+  let added = 0;
+  for (let n = 1; n <= v.tables; n++) {
+    if (have.has(`T${n}`)) continue;
+    await tx.table.create({ data: { shop_id: shopId, label: `T${n}`, token: newToken() } });
+    added++;
+  }
+  const total = await tx.table.count({ where: { shop_id: shopId, is_counter: false } });
+
+  return { menuItems: menu, tables: { added, total } };
 }

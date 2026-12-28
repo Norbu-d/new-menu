@@ -20,6 +20,8 @@ registered — the feature that wins the sale.
 - Board snapshot lists open bills; staff PWA "Bills" tab: print (PDF / RawBT thermal), Paid: Cash/mBoB/Other.
 - `tests/billing.test.ts` -> arithmetic, concurrent closes = gapless serials, rollback consumes none,
   reprint unchanged after settings edit, credit notes, non-registered shop, void. 84 tests green.
+- Added later: `src/billing/paymentApps.ts` -> bills close as cash, online (with the bank app) or other, and
+  Today splits online takings by bank (D-21).
 
 ## Remaining
 - (none)

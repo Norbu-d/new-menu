@@ -18,13 +18,13 @@ The only login in the system, done properly, plus the tenant isolation layer eve
 - `src/auth/owner.ts`, `pin.ts`, `device.ts`, `guard.ts`, `index.ts` (refresh, logout, me), `schemas.ts`.
 - PIN lockout 5 -> 15 min per device, row-locked counter; failures logged with device_id, never the PIN.
 - `tests/tenancy.test.ts` + `tests/auth.test.ts` -> 25 tests incl. deliberate cross-tenant read/write. `npm test`.
+- Added later: `src/auth/loginLimit.ts` -> owner login pauses after repeated wrong passwords (D-22).
 
 ## Remaining
 - (none)
 
 ## Notes for later phases
 - New shop table = new migration that GRANTs to `qrmenu_app` and adds the policy; the tenancy test fails otherwise.
-- No login rate limit beyond argon2 cost + PIN lockout yet; `src/lib/ratelimit.ts` lands in Phase 3.
 - Prod: the migration role needs BYPASSRLS (FORCE RLS binds the owner too). Set app role password in Phase 7.
 
 ## Gotchas

@@ -18,6 +18,8 @@ export const CloseBody = z
       : { payment_method: b.payment_method, payment_app: b.payment_method === "online" ? (b.payment_app ?? null) : null },
   );
 
+export type CloseBody = z.infer<typeof CloseBody>;
+
 export const VoidBody = z.object({
   reason: z.string().trim().min(3).max(200).optional(),
 });

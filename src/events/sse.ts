@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { authOf, requireStaff } from "../auth/guard.js";
+import { authOf, requireStaffEvenPaused } from "../auth/guard.js";
 import { signSseTicket, verifySseTicket } from "../auth/tokens.js";
 import { withTenant } from "../db/tenant.js";
 import { AppError } from "../lib/errors.js";
@@ -21,7 +21,7 @@ export const MAX_STREAM_MS = 15 * 60 * 1000;
 export async function sseRoutes(app: FastifyInstance, opts: { maxStreamMs?: number } = {}): Promise<void> {
   const maxStreamMs = opts.maxStreamMs ?? MAX_STREAM_MS;
 
-  app.post("/staff/events/ticket", { preHandler: requireStaff }, async (req) => {
+  app.post("/staff/events/ticket", { preHandler: requireStaffEvenPaused }, async (req) => {
     const a = authOf(req);
     return { ticket: signSseTicket({ sub: a.user_id, shop_id: a.shop_id, role: a.role, device_id: a.device_id }) };
   });

@@ -1,5 +1,7 @@
 # Onboarding a restaurant
 
+Easiest: sign in at `/admin/` and use **Add a restaurant** (see "The super admin page" below). The command does the same and can add many at once.
+
 One command creates everything a restaurant needs: the shop, the owner's login, the staff PIN, tables T1..Tn with QR codes, and (optionally) the menu from a spreadsheet. Code: `src/onboard/`.
 
 ## 1. Get the menu (optional)
@@ -46,6 +48,15 @@ Send the owner: dashboard link (`/owner/`), email, temporary password, staff PIN
 Run the same command again (same link name and email) to update prices or add dishes from a new sheet, or to add tables. It never resets the password or PIN, never changes existing QR codes, and leaves dishes that are not in the sheet as they are (remove those in the dashboard).
 
 Refused on purpose: an email that already owns another restaurant (owner login is by email alone), and a link name that belongs to a different owner.
+
+## The super admin page
+
+`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan and pauses a restaurant. It has its own login, made from the command line by whoever holds the database address:
+
+    npm run new-admin -- --email you@example.bt
+    npm run new-admin -- --email you@example.bt --reset     # lost the password or the phone
+
+It uses `DIRECT_DATABASE_URL` from `.env`, so point that at the live database for the live login, and back afterwards. It prints a password and a QR code for an authenticator app once. Save the password in a password manager.
 
 ## On the VPS
 

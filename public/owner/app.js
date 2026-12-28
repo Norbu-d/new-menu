@@ -76,9 +76,15 @@
   function api(method, url, body, raw) {
     return req(method, url, body, raw).then(function (r) {
       if (r.status === 403 && r.body && r.body.error && r.body.error.code === "UPGRADE_REQUIRED") { upgradePanel(r.body.error.message); throw new Error("upgrade"); }
+      if (r.status === 403 && r.body && r.body.error && r.body.error.code === "SHOP_SUSPENDED") { login(r.body.error.message); throw new Error("auth"); }
       if (r.status !== 401) return r;
       return refresh().then(function (ok) { if (!ok) { login("Your session ended. Please sign in again."); throw new Error("auth"); } return req(method, url, body, raw); });
     });
+  }
+  // A page's own data. On a slow connection the owner may have opened another page before it arrives:
+  // then it is dropped, so it never draws over the page they are on now.
+  function load(v, url) {
+    return api("GET", url).then(function (r) { return S.view === v ? r : new Promise(function () {}); });
   }
   function openBlob(url) {
     var w = window.open("", "_blank");
@@ -142,7 +148,7 @@
     views[v]().then(function () {
       void app.offsetWidth; app.classList.add("enter");
       show.t = setTimeout(function () { app.classList.remove("enter"); }, 900);
-    }).catch(function (e) { if (e.message !== "auth" && e.message !== "upgrade") { clear(app); app.appendChild(card(h("h2", { text: "This page did not load" }), h("p", { cls: "muted", text: "Check the internet connection, then open the page again." }))); } });
+    }).catch(function (e) { if (S.view === v && e.message !== "auth" && e.message !== "upgrade") { clear(app); app.appendChild(card(h("h2", { text: "This page did not load" }), h("p", { cls: "muted", text: "Check the internet connection, then open the page again." }))); } });
   }
   function rangeBar(onChange, from, to) {
     var f = h("input", { type: "date", value: from }), t = h("input", { type: "date", value: to });
@@ -166,7 +172,7 @@
   // Today: the one variance number.
   views.today = function (date) {
     // No date = the server's "today", using the shop's own business-day cutoff.
-    return api("GET", "/owner/reconcile" + (date ? "?date=" + date : "")).then(function (r) {
+    return load("today", "/owner/reconcile" + (date ? "?date=" + date : "")).then(function (r) {
       var d = r.body; date = d.date; clear(app);
       var picker = h("input", { type: "date", value: date, "aria-label": "Business day", on: { change: function () { views.today(picker.value); } } });
       var hero = h("section", { cls: "hero" });
@@ -188,7 +194,7 @@
       hero.appendChild(h("div", { cls: "hero-row" }, left, picker));
       app.appendChild(hero);
       app.appendChild(h("div", { cls: "grid" },
-        stat("plate", "indigo", "Food served", nu(d.served_revenue), d.billed.bills + (d.billed.bills === 1 ? " bill, " : " bills, ") + nu(d.billed.total) + (Number(d.unbilled_served.value) ? ". On open tables: " + nu(d.unbilled_served.value) : "") + (Number(d.credit_notes) ? ". Credit notes −" + nu(d.credit_notes) : "")),
+        stat("plate", "indigo", "Food served", nu(d.served_revenue), d.billed.bills + (d.billed.bills === 1 ? " bill, " : " bills, ") + nu(d.billed.total) + (d.counter_sales.bills ? ". At the counter: " + nu(d.counter_sales.total) : "") + (Number(d.unbilled_served.value) ? ". On open tables: " + nu(d.unbilled_served.value) : "") + (Number(d.credit_notes) ? ". Credit notes −" + nu(d.credit_notes) : "")),
         stat("cash", "green", "Cash counted", d.received.cash_declared == null ? "Not counted" : nu(d.received.cash_declared), "Cash bills came to " + nu(d.expected.cash) + (d.received.cash_declared_by ? ". Counted by " + d.received.cash_declared_by + ", " + time(d.received.cash_declared_at) : ""), d.received.cash_declared == null ? "warn" : ""),
         stat("bank", "sky", "Online payments", d.received.bank_credited == null ? "Not entered" : nu(d.received.bank_credited), "Online and other bills came to " + nu(d.expected.bank) + appSplit(d.billed.online_apps), d.received.bank_credited == null ? "warn" : "")));
       var bank = h("input", { type: "number", step: "0.01", min: "0", inputmode: "decimal", value: d.received.bank_credited || "", placeholder: "e.g. 12500" });
@@ -228,11 +234,11 @@
   }
 
   views.revenue = function (from, to) {
-    return api("GET", "/owner/dashboard" + (from && to ? "?from=" + from + "&to=" + to : "")).then(function (r) {
+    return load("revenue", "/owner/dashboard" + (from && to ? "?from=" + from + "&to=" + to : "")).then(function (r) {
       var d = r.body; clear(app);
       app.appendChild(rangeBar(views.revenue, d.range.from, d.range.to));
       app.appendChild(h("div", { cls: "grid" },
-        stat("plate", "indigo", "Food served", nu(d.served.value), d.served.orders + " orders"),
+        stat("plate", "indigo", "Food served", nu(d.served.value), d.served.orders + " orders" + (d.counter_sales.sales ? ". At the counter: " + d.counter_sales.sales + (d.counter_sales.sales === 1 ? " sale, " : " sales, ") + nu(d.counter_sales.value) : "")),
         stat("tax", "amber", "GST due", nu(d.billing.gst_due), "Billed " + nu(d.billing.gst_billed) + ", credited " + nu(d.billing.gst_credited)),
         stat("fraud", d.cancellations.after_accept ? "rose" : "green", "Cancelled after accepting", String(d.cancellations.after_accept), d.cancellations.before_accept + " cancelled before accepting, which is normal", d.cancellations.after_accept ? "bad" : "ok")));
       if (d.revenue_by_day.length) app.appendChild(card(cardHead("Food served per day", d.range.from + " to " + d.range.to), barChart(fillDays(d.range.from, d.range.to, d.revenue_by_day), function (x) { return Number(x.served_value); }, function (x) { return x.date; })));
@@ -245,7 +251,7 @@
   };
 
   views.fraud = function (from, to) {
-    return api("GET", "/owner/fraud" + (from && to ? "?from=" + from + "&to=" + to : "")).then(function (r) {
+    return load("fraud", "/owner/fraud" + (from && to ? "?from=" + from + "&to=" + to : "")).then(function (r) {
       var d = r.body; clear(app);
       app.appendChild(rangeBar(views.fraud, d.range.from, d.range.to));
       var rate = d.after_accept_rate * 100, high = d.after_accept_rate > 0.05;
@@ -362,7 +368,7 @@
     var body = h("tbody"), more = h("button", { type: "button", cls: "btn alt", text: "Show older orders" }), cursor = null, empty = h("p", { cls: "muted", text: "No orders yet.", hidden: "" });
     function load(reset) {
       if (reset) { clear(body); cursor = null; }
-      return api("GET", "/owner/orders?limit=50" + (status.value ? "&status=" + status.value : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (r) {
+      return load("orders", "/owner/orders?limit=50" + (status.value ? "&status=" + status.value : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")).then(function (r) {
         r.body.orders.forEach(function (o) {
           var cancel = o.events.filter(function (e) { return e.to_status === "cancelled"; })[0];
           body.appendChild(h("tr", null, h("td", { text: time(o.created_at) }), h("td", null, h("b", { text: o.short_code })), h("td", { text: o.table }),
@@ -422,8 +428,37 @@
     });
   }
 
+  // Optional count for things that run out: bottles, cans, packets. Orders and counter sales lower it.
+  function stockDialog(it) {
+    var d = h("dialog", { cls: "dlg" }), counted = it.stock_count != null, err = h("p", { cls: "err", role: "alert" });
+    function shut() { d.close(); d.remove(); }
+    d.appendChild(h("h3", { text: "Stock of " + it.name }));
+    d.appendChild(h("p", { cls: "muted", text: counted ? it.stock_count + " left when this page loaded. Every order lowers it, a cancelled order puts it back, and at 0 the item is marked sold out." : "Type how many you have. Every order then lowers the count, and at 0 the item is marked sold out. Best for bottles, cans and packets." }));
+    var add = h("input", { type: "number", min: "1", step: "1", inputmode: "numeric", placeholder: "e.g. 24" }), set = h("input", { type: "number", min: "0", step: "1", inputmode: "numeric", placeholder: counted ? String(it.stock_count) : "e.g. 24" });
+    function send(body, msg) {
+      err.textContent = "";
+      api("PUT", "/owner/menu/" + it.id + "/stock", body).then(function (x) { if (!x.ok) { err.textContent = errMsg(x, "The count was not saved."); return; } shut(); toast(msg(x.body.item)); views.menu(); })
+        .catch(function (e) { if (e.message === "auth" || e.message === "upgrade") return shut(); err.textContent = "No connection. Open the menu again to check the count."; });
+    }
+    function whole(inp, min) { var n = Number(inp.value); if (inp.value === "" || n % 1 || n < min) { err.textContent = "Type a whole number" + (min ? " of 1 or more." : "."); inp.focus(); return null; } return n; }
+    function now(i) { return i.stock_count + " " + i.name + " in stock."; }
+    if (counted) d.appendChild(h("div", { cls: "row stock-row" }, h("label", { cls: "grow" }, "Add a delivery", add), h("button", { type: "button", cls: "btn", text: "Add", on: { click: function () { var n = whole(add, 1); if (n != null) send({ add: n }, now); } } })));
+    d.appendChild(h("div", { cls: "row stock-row" }, h("label", { cls: "grow" }, counted ? "Or set it to what you counted" : "How many you have", set), h("button", { type: "button", cls: "btn" + (counted ? " alt" : ""), text: counted ? "Set" : "Start counting", on: { click: function () { var n = whole(set, 0); if (n != null) send({ set: n }, now); } } })));
+    d.appendChild(err);
+    var log = h("div"); d.appendChild(log);
+    d.appendChild(h("div", { cls: "dlg-acts" }, counted ? h("button", { type: "button", cls: "btn danger", text: "Stop counting", on: { click: function () { send({ set: null }, function (i) { return i.name + " is no longer counted."; }); } } }) : null, h("button", { type: "button", cls: "btn alt", text: "Close", on: { click: shut } })));
+    d.addEventListener("cancel", function () { d.remove(); });
+    document.body.appendChild(d); d.showModal(); (counted ? add : set).focus();
+    api("GET", "/owner/menu/" + it.id + "/stock").then(function (x) {
+      if (!x.ok || !x.body.changes.length) return;
+      function n(v) { return v == null ? "not counted" : String(v); }
+      log.appendChild(h("p", { cls: "muted", text: "Changes by hand" }));
+      var ul = h("ul", { cls: "stock-log" }); x.body.changes.slice(0, 5).forEach(function (c) { ul.appendChild(h("li", { text: time(c.at) + ": " + n(c.from) + " to " + n(c.to) + ", " + c.by })); }); log.appendChild(ul);
+    }).catch(function () {});
+  }
+
   views.menu = function () {
-    return api("GET", "/owner/menu").then(function (r) {
+    return load("menu", "/owner/menu").then(function (r) {
       clear(app);
       var name = h("input", { placeholder: "e.g. Ema Datshi" }), price = h("input", { type: "number", step: "0.01", inputmode: "decimal", placeholder: "180" }), cat = h("input", { placeholder: "e.g. Mains", list: "cats" });
       var cats = h("datalist", { id: "cats" }); Array.from(new Set(r.body.items.map(function (i) { return i.category; }))).forEach(function (c) { cats.appendChild(h("option", { value: c })); });
@@ -470,9 +505,15 @@
           ask("Remove the photo of " + it.name + "?", "The menu shows the standard picture or a coloured tile instead.", "Remove photo", function () { api("DELETE", "/owner/menu/" + it.id + "/photo").then(function (x) { toast(x.ok ? "Photo removed." : errMsg(x, "The photo was not removed.")); views.menu(); }); });
         } } }) : null);
         p.addEventListener("change", function () { save({ price: p.value }, "Price saved. New orders use it."); });
-        av.addEventListener("change", function () { save({ available: av.checked }, av.checked ? it.name + " is back on." : it.name + " is marked sold out."); });
+        av.addEventListener("change", function () {
+          api("PATCH", "/owner/menu/" + it.id, { available: av.checked }).then(function (x) {
+            if (!x.ok) av.checked = !av.checked;
+            toast(!x.ok ? errMsg(x, "The change was not saved.") : av.checked ? it.name + " is back on." : it.name + " is marked sold out.");
+          }).catch(function (e) { av.checked = !av.checked; if (e.message !== "auth") toast("No connection. The change was not saved."); });
+        });
         dz.addEventListener("change", function () { save({ name_dzongkha: dz.value || null }, "Dzongkha name saved."); });
-        return [h("span", { cls: "dish" }, h("b", { text: it.name }), h("small", { text: it.category + (it.is_veg ? ", veg" : "") }), ds), phCell, p, dz, av, h("button", { type: "button", cls: "btn danger", text: "Remove", on: { click: function () {
+        var stock = S.shop && S.shop.tier !== "full" ? null : h("button", { type: "button", cls: "btn alt sm stock" + (it.stock_count === 0 ? " none" : ""), "aria-label": "Stock of " + it.name, text: it.stock_count == null ? "Count stock" : it.stock_count + " in stock", on: { click: function () { stockDialog(it); } } });
+        return [h("span", { cls: "dish" }, h("b", { text: it.name }), h("small", { text: it.category + (it.is_veg ? ", veg" : "") }), ds, stock), phCell, p, dz, av, h("button", { type: "button", cls: "btn danger", text: "Remove", on: { click: function () {
           ask("Remove " + it.name + "?", "It disappears from the menu now. Past orders and bills keep it.", "Remove dish", function () { api("DELETE", "/owner/menu/" + it.id).then(function () { toast(it.name + " removed."); views.menu(); }); });
         } } })];
       });
@@ -481,7 +522,7 @@
   };
 
   views.tables = function () {
-    return api("GET", "/owner/tables").then(function (r) {
+    return load("tables", "/owner/tables").then(function (r) {
       clear(app);
       var label = h("input", { placeholder: "e.g. T9", maxlength: "20" });
       app.appendChild(card(cardHead("Add a table"), h("div", { cls: "row" }, h("label", { cls: "grow" }, "Table name", label), h("button", { type: "button", cls: "btn", text: "Add table", on: { click: function () {
@@ -502,7 +543,7 @@
   };
 
   views.devices = function () {
-    return api("GET", "/auth/devices").then(function (r) {
+    return load("devices", "/auth/devices").then(function (r) {
       clear(app);
       app.appendChild(card(cardHead("Registered tablets", "Staff PINs only work on these. Remove a tablet if it is lost or someone leaves: it is locked out at once. To add one, open /staff on the tablet and sign in there."),
         table(["Tablet", "Registered", "Last used", "Status", ""], r.body.devices.map(function (d) {
@@ -517,7 +558,7 @@
   };
 
   views.settings = function () {
-    return api("GET", "/owner/shop").then(function (r) {
+    return load("settings", "/owner/shop").then(function (r) {
       var s = r.body.shop; clear(app);
       var f = {
         name: h("input", { value: s.name }), tin: h("input", { value: s.tin || "", placeholder: "Needed for GST invoices" }), gst_registered: h("input", { type: "checkbox", checked: s.gst_registered }),

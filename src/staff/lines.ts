@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { Prisma, type OrderStatus } from "@prisma/client";
-import { authOf, requireStaff } from "../auth/guard.js";
+import { authOf, requireStaffEvenPaused } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
 import { lineGst } from "../lib/money.js";
+import { returnStock } from "../orders/stock.js";
 import { RemoveLineBody, RemoveLineParams } from "./schemas.js";
 
 /**
@@ -37,7 +38,7 @@ export function repriceLine(
 }
 
 export async function lineRoutes(app: FastifyInstance): Promise<void> {
-  app.post("/staff/orders/:id/lines/:lineId/remove", { preHandler: requireStaff }, async (req) => {
+  app.post("/staff/orders/:id/lines/:lineId/remove", { preHandler: requireStaffEvenPaused }, async (req) => {
     const auth = authOf(req);
     const { id, lineId } = RemoveLineParams.parse(req.params);
     const body = RemoveLineBody.parse(req.body);
@@ -76,6 +77,7 @@ export async function lineRoutes(app: FastifyInstance): Promise<void> {
         where: { id: lineId },
         data: { qty: left, removed_qty: { increment: body.qty }, ...priced },
       });
+      await returnStock(tx, [{ item_id: line.item_id, qty: body.qty, stock_taken: line.stock_taken }]);
       await tx.orderItemRemoval.create({
         data: {
           id: body.action_id,

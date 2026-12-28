@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { prisma } from "../db/client.js";
 import { withTenant } from "../db/tenant.js";
 import { AppError, forbidden, unauthorized } from "../lib/errors.js";
 import { verifyAccessToken, type AccessClaims } from "./tokens.js";
@@ -29,10 +30,19 @@ function attach(req: FastifyRequest, c: AccessClaims): void {
   req.log = req.log.child({ shop_id: c.shop_id, user_id: c.sub });
 }
 
+export const PAUSED_MESSAGE = "This restaurant's account is paused. Please contact us to switch it back on.";
+
+/** Paused (shops.status = suspended) from the super admin page. Read each time, so it bites at once. */
+async function assertNotPaused(shopId: string): Promise<void> {
+  const s = await prisma.shop.findUnique({ where: { id: shopId }, select: { status: true } });
+  if (!s || s.status === "suspended") throw new AppError("SHOP_SUSPENDED", 403, PAUSED_MESSAGE);
+}
+
 /** Owner-only routes (dashboard, devices, settings). */
 export async function requireOwner(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
   const c = authenticate(req);
   if (c.role !== "owner") throw forbidden("Owner access required");
+  await assertNotPaused(c.shop_id);
   attach(req, c);
 }
 
@@ -41,7 +51,21 @@ export async function requireOwner(req: FastifyRequest, _reply: FastifyReply): P
  * still registered and not revoked, so revoking a tablet cuts it off immediately, not in 15 minutes.
  */
 export async function requireStaff(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  await staffAuth(req, false);
+}
+
+/**
+ * For the few routes staff need to finish what is already open while the shop is paused: see the board,
+ * serve or cancel, take a dish off, print, close or void a bill, declare the cash. Nothing that sells
+ * more. The owner is locked out of these too. Any staff route not marked with this stops when paused.
+ */
+export async function requireStaffEvenPaused(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  await staffAuth(req, true);
+}
+
+async function staffAuth(req: FastifyRequest, evenPaused: boolean): Promise<void> {
   const c = authenticate(req);
+  if (!evenPaused || c.role === "owner") await assertNotPaused(c.shop_id);
   if (c.role === "worker") {
     if (!c.device_id) throw unauthorized();
     const deviceId = c.device_id;

@@ -3,8 +3,11 @@
 #
 #   ops/restore-test.sh /var/backups/qrmenu/qrmenu-20261211T031500Z-nightly.dump.age
 #
+# Works on files from ops/backup.sh and ops/backup-neon.sh.
+#
 # Decrypts (age: AGE_IDENTITY=path to the private key, kept OFF the VPS; gpg: your keyring),
-# restores into a throwaway postgres:16 container, and compares every table's row count with the
+# restores into a throwaway Postgres container (the version in the file name, "-pg17", else 16;
+# override with RESTORE_IMAGE), and compares every table's row count with the
 # manifest written at backup time. Never touches the live database.
 set -euo pipefail
 umask 077
@@ -13,6 +16,10 @@ DUMP="${1:?usage: restore-test.sh <file.dump.age|file.dump.gpg>}"
 MANIFEST="${DUMP%.dump.*}.counts.tsv"
 [[ -f "$DUMP" ]] || { echo "no such file: $DUMP" >&2; exit 1; }
 [[ -f "$MANIFEST" ]] || { echo "manifest missing: $MANIFEST" >&2; exit 1; }
+
+PG_MAJOR=16
+if [[ "$(basename "$DUMP")" =~ -pg([0-9]+)\.dump\. ]]; then PG_MAJOR="${BASH_REMATCH[1]}"; fi
+IMAGE="${RESTORE_IMAGE:-postgres:$PG_MAJOR}"
 
 NAME="qrmenu-restore-test-$$"
 WORK="$(mktemp -d)"
@@ -25,7 +32,7 @@ case "$DUMP" in
   *) echo "unknown extension: $DUMP" >&2; exit 1 ;;
 esac
 
-docker run -d --name "$NAME" -e POSTGRES_PASSWORD=scratch -e POSTGRES_DB=restore postgres:16 >/dev/null
+docker run -d --name "$NAME" -e POSTGRES_PASSWORD=scratch -e POSTGRES_DB=restore "$IMAGE" >/dev/null
 # Wait on TCP, not the socket: the image's init phase runs a temporary socket-only server that reports
 # "ready" and is then restarted; connecting to it races the restart.
 READY=0
@@ -35,15 +42,18 @@ for _ in $(seq 1 90); do
 done
 [[ "$READY" == 1 ]] || { echo "scratch postgres did not start" >&2; exit 1; }
 PSQL=(docker exec -i "$NAME" psql -h 127.0.0.1 -U postgres -d restore -v ON_ERROR_STOP=1)
-"${PSQL[@]}" -qc "CREATE ROLE qrmenu_app NOLOGIN" >/dev/null
+# Roles a dump may name. The last two exist on every Neon server and appear in its default privileges.
+for r in qrmenu_app neon_superuser cloud_admin; do "${PSQL[@]}" -qc "CREATE ROLE $r NOLOGIN" >/dev/null; done
 
 docker exec -i "$NAME" pg_restore -h 127.0.0.1 -U postgres -d restore --no-owner --exit-on-error < "$WORK/db.dump"
 
 "${PSQL[@]}" -At -F $'\t' -c "
   SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text
-  FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY 1" > "$WORK/restored.tsv"
+  FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name COLLATE \"C\"" > "$WORK/restored.tsv"
 
-if diff -u "$MANIFEST" "$WORK/restored.tsv"; then
+LC_ALL=C sort "$MANIFEST" > "$WORK/expected.tsv"
+LC_ALL=C sort -o "$WORK/restored.tsv" "$WORK/restored.tsv"
+if diff -u "$WORK/expected.tsv" "$WORK/restored.tsv"; then
   echo "restore ok: $(wc -l < "$MANIFEST" | tr -d ' ') tables, counts match ($(basename "$DUMP"))"
 else
   echo "RESTORE MISMATCH: row counts differ from the manifest" >&2

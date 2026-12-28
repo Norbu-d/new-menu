@@ -81,7 +81,7 @@ export async function rotateSession(refreshValue: string | undefined, deviceValu
   return withTenant(cred.shopId, async (tx): Promise<RotateResult> => {
     const s = await tx.authSession.findUnique({
       where: { id: cred.rowId },
-      include: { user: true, device: true },
+      include: { user: true, device: true, shop: { select: { status: true } } },
     });
     if (!s || !safeEqualHex(s.token_hash, sha256(cred.secret))) return { ok: false, reason: "unknown" };
     if (s.revoked_at) return { ok: false, reason: "revoked" };
@@ -94,6 +94,8 @@ export async function rotateSession(refreshValue: string | undefined, deviceValu
     }
     if (s.expires_at <= new Date()) return { ok: false, reason: "expired" };
     if (!s.user.active) return { ok: false, reason: "user_inactive" };
+    // Paused: the owner is out. Staff stay in, to finish and print the bills already open.
+    if (s.user.role === "owner" && s.shop.status === "suspended") return { ok: false, reason: "shop_suspended" };
 
     if (s.user.role === "worker") {
       const dev = unpackCredential(deviceValue);

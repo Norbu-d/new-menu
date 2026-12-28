@@ -62,6 +62,13 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
           WHERE shop_id = ${shop_id}::uuid AND created_at >= ${r.start} AND created_at < ${r.end}
         ) x`;
 
+      const [counter] = await tx.$queryRaw<{ sales: number; value: Prisma.Decimal }[]>`
+        SELECT count(DISTINCT o.id)::int AS sales, coalesce(sum(oi.line_total), 0) AS value
+        FROM orders o JOIN order_items oi ON oi.order_id = o.id AND oi.shop_id = o.shop_id
+        JOIN tables t ON t.id = o.table_id AND t.shop_id = o.shop_id
+        WHERE o.shop_id = ${shop_id}::uuid AND o.status = 'served' AND t.is_counter
+          AND o.created_at >= ${r.start} AND o.created_at < ${r.end}`;
+
       const billed = await tx.tableSession.aggregate({
         where: { status: "paid", paid_at: { gte: r.start, lt: r.end } },
         _sum: { total: true, gst_total: true },
@@ -79,6 +86,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       return {
         range: { from: r.from, to: r.to },
         served: { orders: days.reduce((a, d) => a + d.orders, 0), value: money(servedTotal) },
+        counter_sales: { sales: counter?.sales ?? 0, value: money(counter?.value) }, // part of served, not extra
         revenue_by_day: days.map((d) => ({ date: dateOnly(d.d), orders: d.orders, served_value: money(d.served_value) })),
         revenue_by_month: [...months.entries()].map(([month, m]) => ({ month, orders: m.orders, served_value: money(m.served_value) })),
         top_items: top.map((t) => ({ name: t.name, qty: t.qty, value: money(t.value) })),

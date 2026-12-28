@@ -103,22 +103,24 @@ model Shop {
   sink_target         String? // e.g. a Telegram chat id
   created_at          DateTime   @default(now()) @db.Timestamptz(6)
 
-  users           User[]
-  devices         Device[]
-  auth_sessions   AuthSession[]
-  tables          Table[]
-  menu_items      MenuItem[]
-  table_sessions  TableSession[]
-  orders          Order[]
-  order_items     OrderItem[]
-  order_events    OrderEvent[]
-  item_removals   OrderItemRemoval[]
-  images          Image[]
-  invoice_counter InvoiceCounter?
-  credit_notes    CreditNote[]
-  reconciliations DayReconciliation[]
-  subscriptions   Subscription[]
-  payments        Payment[]
+  users            User[]
+  devices          Device[]
+  auth_sessions    AuthSession[]
+  tables           Table[]
+  menu_items       MenuItem[]
+  table_sessions   TableSession[]
+  orders           Order[]
+  order_items      OrderItem[]
+  order_events     OrderEvent[]
+  item_removals    OrderItemRemoval[]
+  images           Image[]
+  invoice_counter  InvoiceCounter?
+  credit_notes     CreditNote[]
+  reconciliations  DayReconciliation[]
+  subscriptions    Subscription[]
+  payments         Payment[]
+  operator_actions OperatorAction[]
+  stock_changes    StockChange[]
 
   @@map("shops")
 }
@@ -144,6 +146,7 @@ model User {
   credit_notes    CreditNote[]
   cash_declared   DayReconciliation[] @relation("CashDeclarer")
   bank_entered    DayReconciliation[] @relation("BankEnterer")
+  stock_changes   StockChange[]
 
   @@unique([shop_id, id])
   @@unique([shop_id, email])
@@ -211,6 +214,8 @@ model Table {
   /// Bumped when a QR is reprinted so old printouts stop working.
   token_version Int     @default(1)
   active        Boolean @default(true)
+  /// The one hidden table that counter sales are billed on (D-31). Always inactive, never listed or printed.
+  is_counter    Boolean @default(false)
 
   shop     Shop           @relation(fields: [shop_id], references: [id], onDelete: Restrict)
   sessions TableSession[]
@@ -241,18 +246,40 @@ model MenuItem {
   tax_code      String?
   is_exempt     Boolean   @default(false)
   available     Boolean   @default(true)
+  /// How many are left. Null = not counted. Orders lower it (src/orders/stock.ts); at 0 the item is sold out.
+  stock_count   Int?
   deleted_at    DateTime? @db.Timestamptz(6) // soft delete: past order_items still point here
   created_at    DateTime  @default(now()) @db.Timestamptz(6)
   updated_at    DateTime  @updatedAt @db.Timestamptz(6)
 
-  shop        Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
-  photo       Image?      @relation(fields: [shop_id, photo_id], references: [shop_id, id], onDelete: Restrict)
-  order_items OrderItem[]
+  shop          Shop          @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  photo         Image?        @relation(fields: [shop_id, photo_id], references: [shop_id, id], onDelete: Restrict)
+  order_items   OrderItem[]
+  stock_changes StockChange[]
 
   @@unique([shop_id, id])
   @@unique([shop_id, name])
   @@index([shop_id, category, sort_order])
   @@map("menu_items")
+}
+
+/// Append-only: each restock or correction the owner makes. Sales are not here, order_items has them.
+model StockChange {
+  id            String   @id @default(uuid()) @db.Uuid
+  shop_id       String   @db.Uuid
+  item_id       String   @db.Uuid
+  from_count    Int?
+  to_count      Int?
+  actor_user_id String   @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  shop  Shop     @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  item  MenuItem @relation(fields: [shop_id, item_id], references: [shop_id, id], onDelete: Restrict)
+  actor User     @relation(fields: [shop_id, actor_user_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, id])
+  @@index([shop_id, item_id, created_at])
+  @@map("stock_changes")
 }
 
 // ─── 6. table_sessions ───────────────────────────────────────────────────────
@@ -346,6 +373,8 @@ model OrderItem {
   qty               Int
   /// How many were removed after ordering (each removal is in order_item_removals).
   removed_qty       Int     @default(0)
+  /// This line lowered menu_items.stock_count, so cancelling it puts the count back.
+  stock_taken       Boolean @default(false)
   note              String?
 
   shop     Shop               @relation(fields: [shop_id], references: [id], onDelete: Restrict)
@@ -546,4 +575,55 @@ model Image {
   @@unique([shop_id, id])
   @@index([shop_id, kind])
   @@map("images")
+}
+
+// ─── Platform operator (Phase 11, D-29) ──────────────────────────────────────
+// The super admin page's own login and action log. They belong to no shop, and the app role has NO
+// grant on them: requests reach them only through the admin_* functions in the operator_admin migration.
+
+model Operator {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String   @unique // lower case
+  password_hash  String // argon2id
+  totp_secret    String // base32, for the authenticator app
+  totp_last_step BigInt   @default(0) // a code works once
+  active         Boolean  @default(true)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  sessions OperatorSession[]
+  actions  OperatorAction[]
+
+  @@map("operators")
+}
+
+model OperatorSession {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  operator_id  String    @db.Uuid
+  token_hash   String // sha256 of a 256-bit random secret
+  expires_at   DateTime  @db.Timestamptz(6)
+  last_seen_at DateTime  @default(now()) @db.Timestamptz(6)
+  revoked_at   DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  operator Operator @relation(fields: [operator_id], references: [id], onDelete: Restrict)
+
+  @@index([operator_id])
+  @@map("operator_sessions")
+}
+
+/// Append-only (a trigger refuses UPDATE and DELETE). detail never holds a password, PIN or hash.
+model OperatorAction {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  operator_id    String   @db.Uuid
+  action         String
+  target_shop_id String?  @db.Uuid
+  detail         Json     @default("{}")
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  operator Operator @relation(fields: [operator_id], references: [id], onDelete: Restrict)
+  shop     Shop?    @relation(fields: [target_shop_id], references: [id], onDelete: Restrict)
+
+  @@index([created_at])
+  @@index([target_shop_id, created_at])
+  @@map("operator_actions")
 }

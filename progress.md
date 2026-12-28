@@ -7,21 +7,24 @@
 - Customer menu: server-rendered HTML, no SPA framework, < 100 KB gzipped
 - Staff/owner UI: PWA, offline queue via IndexedDB
 - Live updates: SSE (not WebSocket), 10s polling fallback
-- Deploy: single VPS, Docker Compose + Caddy (auto HTTPS)
+- Hosting now: Render (app) + Neon (database), D-28. Later: single VPS, Docker Compose + Caddy
 - Validation: zod. Money: `numeric(12,2)`. Times: `timestamptz`, day boundaries in `Asia/Thimphu`
 
 ## CURRENT STATE
-- **Active phase:** none in code. All phases 0-8 built; go-live items below.
-- **Last completed (after phase 8):** white "Sport" redesign of all three UIs; self-hosted, credited dish photos (`public/dishes`, `src/menu/photos.ts`, credits at /credits); 41-dish demo menu; operator onboarding command `npm run new-shop` (one shop or a batch from spreadsheets, see `docs/onboarding.md`, code `src/onboard/`); owner Settings can change their password and the staff PIN (`src/owner/account.ts`). Bills close as cash, online (with the bank app: mBoB, BNB mPay, T Bank, DK Bank, BDBL, Druk PNB) or other, and Today splits online takings by bank (D-21, `src/billing/paymentApps.ts`). Owner login pauses after repeated wrong passwords (D-22, `src/auth/loginLimit.ts`). Public landing page at / in the same style, with an animated order demo (`public/site/`, `src/site/index.ts`; contact +975 17301606, plans have no prices yet). Cancellations: staff or owner take one dish off an order (D-23, `src/staff/lines.ts`, migration `order_item_removals`); owner can cancel a served order, take a dish off it, or refund a paid bill from Orders; guests cancel their own order until it is accepted (D-25, `src/orders/status.ts`). Kitchen board rebuilt after a 20-order rush test: New beside Cooking, to-cook strip, quieter alarm (D-24, `public/staff/`). Owners upload a logo, a cover photo and dish photos, and add dish descriptions (D-26, `src/media/images.ts`, migration `owner_photos`); the add-dish form takes a photo too. Test hosting prepared: Render (app, `render.yaml`, `ops/render-start.mjs`) + Neon (database), D-28. Guest menu turns like a book, one section per page, with a one-time swipe hint (D-27, `src/menu/bookScript.ts`). 153 tests green. Every flow was clicked through in headless Edge (customer order, staff accept/serve/pay, owner tables/menu/today/settings). Branch `rebuild-qr-ordering`.
-- **Dev setup:** `npm run db:up`, copy `.env.example` to `.env`, `npm run migrate`, `npm run db:app-role`, `npm run seed`, `npm run dev`. Deploy: `ops/deploy.sh` (see `docs/phases/phase-7-deploy-backups.md`). After `npm test`, the demo shop's GST flags are left off by a test: reset them or re-run the seed.
-- **NEXT ACTION:** Pilot on real hardware in one restaurant: a real phone scanning a printed QR, the staff tablet surviving a Wi-Fi drop (offline queue), QR sheet on a real printer, thermal receipt if used.
-- **Not built yet:** an operator screen to see all shops and reset a forgotten owner password or staff PIN; counter sales and stock for fridge drinks and shelf snacks. Bank names on the staff tablet still to be confirmed with a pilot shop.
+- **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
+- **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 189 tests green, every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
+- **NEXT ACTION:** go live, only after Nidup says so: dump the live database, merge `phases-9-to-12` into `rebuild-qr-ordering` and push when no guests are ordering (three migrations run by themselves), check `/health`, then Nidup makes the admin login.
 - **Blockers:**
-  - Confirm with an accountant: GST on the service charge (D-18). Dzongkha "MENU" label and item names need a native speaker.
-  - `npm audit`: 4 high advisories, all inside the Prisma 6 command-line tool (migrations and code generation), none in code that answers requests. Fixing means the Prisma 7 upgrade; plan it as its own change.
-  - SECURITY: the legacy app's Telegram bot token is in git history (removed from the current files) and was shipped in its browser bundle (`legacy/`, D-15). Revoke it in BotFather; the new sink keeps tokens server-side.
-  - VPS not yet purchased. Need a Ngultrum quote from nic.bt before committing to a host — see `docs/decisions.md` D-02.
-  - Order-sink messenger for the lite tier unconfirmed (Telegram vs WhatsApp). Must ask the first 3 pilot shops which app is always open on the counter phone. Telegram is built; this only decides whether a WhatsApp adapter is needed.
+  - Go-ahead from Nidup for the release above.
+  - Phase 9: Nidup to approve the monthly cost of paid Render and Neon plans, and to choose the off-site backup place, key and GitHub secrets.
+  - Phase 10: a restaurant with a phone, a tablet and a printer. Sheet: `docs/pilot-checklist.md`.
+  - Before a shop issues tax invoices: an accountant confirms GST on the service charge (D-18).
+  - Dzongkha "MENU" label and item names need a native speaker.
+  - SECURITY: the legacy app's Telegram bot token is in git history and was shipped in its browser bundle (D-15). Revoke it in BotFather.
+  - `npm audit`: 4 high advisories, all inside the Prisma 6 command-line tool, none in code that answers requests. The fix is the Prisma 7 upgrade; plan it as its own change.
+  - VPS not purchased, only needed before shop 5: get a Ngultrum quote from nic.bt (D-02).
+- **Dev setup:** `npm run db:up`, copy `.env.example` to `.env`, `npm run migrate`, `npm run db:app-role`, `npm run seed`, `npm run dev`. After `npm test`, re-run the seed: a test leaves the demo shop's GST flags off.
+- **Deploy:** a push to `rebuild-qr-ordering` rebuilds and restarts the live app on Render. The VPS path is `ops/deploy.sh`.
 
 ## Phases
 | # | Phase | Status | Detail file | Key files |
@@ -35,6 +38,10 @@
 | 6 | Owner dashboard & reconciliation | DONE | `docs/phases/phase-6-owner-dashboard.md` | `src/owner/*`, `src/reports/*` |
 | 7 | Deployment & backups | DONE | `docs/phases/phase-7-deploy-backups.md` | `docker-compose.yml`, `Caddyfile`, `ops/backup.sh` |
 | 8 | Lite tiers (menu-only + messenger) | DONE | `docs/phases/phase-8-lite-tiers.md` | `src/sink/*` |
+| 9 | Reliable hosting & database backups | IN PROGRESS (Nidup) | `docs/phases/phase-9-reliable-hosting.md` | `render.yaml`, `ops/backup-neon.sh`, `ops/restore-test.sh` |
+| 10 | Pilot in one restaurant (phone, tablet, printer) | READY TO START (Nidup) | `docs/phases/phase-10-pilot.md` | `docs/pilot-checklist.md`, `docs/onboarding.md` |
+| 11 | Super admin page | BUILT, not live | `docs/phases/phase-11-super-admin.md` | `src/admin/*`, `public/admin/*` |
+| 12 | Counter sales & stock | BUILT, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

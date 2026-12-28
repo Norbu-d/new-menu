@@ -216,3 +216,24 @@ after 30 days. Neon's owner role has BYPASSRLS and CREATEROLE.
   Neon): migrations, onboarding, owner login, a photo upload and the guest menu all worked.
 - Free-plan limits: the service sleeps after 15 minutes idle and takes about a minute to wake. Neon's
   free plan has no point-in-time backups worth relying on. Not for real shops.
+
+**D-29 — The super admin page is a separate login with few powers, built after the pilot.** Chose a small
+page for the operator over more commands, because a lost owner login had no easy way back. Chose its own
+login with a second step over an "admin" flag on an owner account, because the page reaches every shop.
+Charts, extra settings and signing in as an owner are left out. One restaurant can run without it.
+
+**D-30 — Order of the next work: hosting and backups, pilot, super admin, counter sales.** Chose reliability
+first because real sales must not sit on free plans that sleep and keep only a few hours of history (D-28).
+For the pilot, paid Render + Neon is recommended over moving to a VPS now, because it is already running; D-02 still
+applies before shop 5. Nidup has not approved any cost yet.
+
+**D-31 — A counter sale is a normal bill on one hidden "Counter sale" table; stock counts are optional.**
+Chose a hidden table over bills without a table, because serials, frozen receipts, credit notes and the
+variance number (D-19) then work unchanged and there is no second path where money can go missing. The
+table is never listed, printed or scannable. The service charge applies as on any bill, so one shop has one
+rule. A sale needs a connection, like closing a bill. An empty stock count means not counted. A counted item
+is lowered in the same transaction as its order and returned on a cancel; a hand-made "sold out" is kept.
+
+**D-32 — Pausing a restaurant stops new business but lets staff finish.** Guests, the owner and new sales are
+refused at once, also for people already signed in. Staff can still serve, print and close open bills,
+because guests at a table have eaten and must be able to pay. Nothing is deleted.

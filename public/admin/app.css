@@ -1,0 +1,30 @@
+/* Super admin: the owner dashboard's look (owner/app.css), with only what this page adds. */
+#shell.adm{display:block;max-width:1120px;margin:0 auto;padding:24px 20px 60px}
+.adm-login{max-width:420px;margin:8vh auto;padding:28px;display:flex;flex-direction:column;gap:14px}
+.adm-login h1,.adm-top h1{font:italic 900 1.9rem/1.1 var(--display);margin:0}
+.adm-login label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.88rem}
+.adm-login p{margin:0}
+.adm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.adm-top p{margin:4px 0 0}
+.adm-top nav{display:flex;gap:8px;flex-wrap:wrap}
+.adm-top nav .on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.shop-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.shop-h h2{margin:0;overflow-wrap:anywhere}
+.shop-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 20px;margin:14px 0}
+.shop-f dt{color:var(--muted);font-size:.8rem;font-weight:600}
+.shop-f dd{margin:1px 0 0;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.card.paused{border-left:5px solid var(--bad)}
+.secret{display:grid;gap:10px;margin:14px 0}
+.secret div{background:var(--soft);border-radius:12px;padding:12px 14px}
+.secret small{display:block;color:var(--muted);font-weight:600}
+.secret code{font:700 1.25rem ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.adm-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.adm-form label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.88rem}
+.adm-form small{font-weight:400;color:var(--muted)}
+.adm-form .check{flex-direction:row;align-items:center;gap:10px}
+.adm-form .full{grid-column:1/-1}
+.adm-login input,.adm-form input:not([type=checkbox]),.adm-form select,.find,.dlg select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:44px}
+.find{margin-bottom:16px}
+.log td{vertical-align:top}
+.dlg select{margin-top:14px}

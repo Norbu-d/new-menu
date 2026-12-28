@@ -39,6 +39,12 @@ export const MenuItemCreate = z.object({
 });
 export const MenuItemUpdate = MenuItemCreate.partial();
 
+/** `set`: a fresh count, or null to stop counting. `add`: a delivery, added to whatever is left by now. */
+export const StockChangeBody = z.union([
+  z.strictObject({ set: z.number().int().min(0).max(100_000).nullable() }),
+  z.strictObject({ add: z.number().int().min(1).max(100_000) }),
+]);
+
 export const TableCreate = z.object({ label: z.string().trim().min(1).max(20) });
 export const TableUpdate = z.object({ label: z.string().trim().min(1).max(20).optional(), active: z.boolean().optional() });
 

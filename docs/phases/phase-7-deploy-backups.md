@@ -40,6 +40,9 @@ One VPS, HTTPS, and a restore you have actually tested — plus printable QR cod
 - [ ] On the real VPS: `rclone config`, keep the age PRIVATE key off the VPS, cron `backup.sh` nightly,
       run `restore-test.sh` once by hand, then monthly.
 
+## Notes for later phases
+- This is the VPS path. The app currently runs on Render + Neon (D-28); that work is in Phase 9.
+
 ## Gotchas
 - The off-box encrypted dump is the one thing that cannot be deferred. A dead VPS with no off-box dump
   means every shop's revenue history is gone and the business is over.

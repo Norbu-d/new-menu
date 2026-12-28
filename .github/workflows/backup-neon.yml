@@ -1,0 +1,72 @@
+# Nightly encrypted, off-site backup of the Neon database (ops/backup-neon.sh), plus a restore drill on
+# the 1st of each month. GitHub only runs scheduled workflows from the repository's DEFAULT branch.
+# Until the secrets below exist the job stops with a notice and touches nothing.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   DIRECT_DATABASE_URL  Neon owner connection string, "pooled" switched OFF
+#   AGE_RECIPIENT        public key from `age-keygen` (age1...). The private key never goes on GitHub,
+#                        except as AGE_IDENTITY below if you want the monthly drill to run here.
+#   RCLONE_CONF          contents of an rclone.conf with one remote
+#   BACKUP_REMOTE        that remote and folder, e.g. offsite:qrmenu-backups
+#   BACKUP_PING_URL      optional: healthchecks.io address, which emails you when a night is missed
+#   AGE_IDENTITY         optional: a private key, only for the monthly restore drill
+name: Neon backup
+on:
+  schedule:
+    - cron: "15 21 * * *" # 03:15 in Bhutan
+  workflow_dispatch:
+    inputs:
+      restore_drill:
+        description: Also restore the dump into a scratch database and compare the row counts
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: neon-backup
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DIRECT_DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+      BACKUP_REMOTE: ${{ secrets.BACKUP_REMOTE }}
+      BACKUP_PING_URL: ${{ secrets.BACKUP_PING_URL }}
+      PG_MAJOR: "18" # at least Neon's version; a newer dump tool reads older servers
+      BACKUP_DIR: ${{ github.workspace }}/../backups
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets are set
+        id: ready
+        run: |
+          if [ -n "$DIRECT_DATABASE_URL" ] && [ -n "$AGE_RECIPIENT" ] && [ -n "$BACKUP_REMOTE" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Backup NOT taken: add the repository secrets listed at the top of backup-neon.yml"; fi
+      - name: Install Postgres client, age and rclone
+        if: steps.ready.outputs.yes
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q
+          sudo apt-get install -yq "postgresql-client-$PG_MAJOR" age rclone
+      - name: Back up
+        if: steps.ready.outputs.yes
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          umask 077
+          mkdir -p ~/.config/rclone && printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          PG_BIN="/usr/lib/postgresql/$PG_MAJOR/bin" bash ops/backup-neon.sh
+      - name: Restore drill (monthly, or on request)
+        if: steps.ready.outputs.yes
+        env:
+          AGE_KEY: ${{ secrets.AGE_IDENTITY }}
+          DRILL: ${{ inputs.restore_drill }}
+        run: |
+          if [ "$DRILL" != true ] && [ "$(TZ=Asia/Thimphu date +%d)" != 01 ]; then echo "Not today"; exit 0; fi
+          if [ -z "$AGE_KEY" ]; then echo "::notice::Restore drill skipped: AGE_IDENTITY is not set. Run ops/restore-test.sh yourself."; exit 0; fi
+          umask 077
+          printf '%s\n' "$AGE_KEY" > "$RUNNER_TEMP/age.key"
+          AGE_IDENTITY="$RUNNER_TEMP/age.key" bash ops/restore-test.sh "$BACKUP_DIR"/qrmenu-*-neon-*.dump.age
+          rm -f "$RUNNER_TEMP/age.key"
