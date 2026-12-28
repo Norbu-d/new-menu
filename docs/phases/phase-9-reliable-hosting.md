@@ -25,7 +25,7 @@ depends on it.
 - [ ] The workflow only runs on a schedule from the repository's default branch, which is `main` (the old
       app). Copy the workflow and `ops/` there or change the default branch, then run it once by hand.
 - [ ] Restore that first real dump with `ops/restore-test.sh`; then monthly.
-- [ ] Nidup: approve the monthly cost, then move the Render service off the free plan. Change `plan` in
+- [ ] Nidup (planned for 29 December 2026): move the Render service off the free plan. Change `plan` in
       `render.yaml` to match, or the next blueprint sync may put it back.
 - [ ] Nidup: move Neon to a paid plan and set its restore window to 7 days.
 - [ ] Turn off the UptimeRobot keep-awake check once the app no longer sleeps, or keep it only as a

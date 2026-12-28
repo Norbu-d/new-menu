@@ -16,7 +16,7 @@
 - **NEXT ACTION:** go live, only after Nidup says so: dump the live database, merge `phases-9-to-12` into `rebuild-qr-ordering` and push when no guests are ordering (three migrations run by themselves), check `/health`, then Nidup makes the admin login.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.
-  - Phase 9: Nidup to approve the monthly cost of paid Render and Neon plans, and to choose the off-site backup place, key and GitHub secrets.
+  - Phase 9: Nidup chose paid Render and Neon and plans to buy them on 29 December 2026 (not bought yet). Nidup also has to choose the off-site backup place, key and GitHub secrets.
   - Phase 10: a restaurant with a phone, a tablet and a printer. Sheet: `docs/pilot-checklist.md`.
   - Before a shop issues tax invoices: an accountant confirms GST on the service charge (D-18).
   - Dzongkha "MENU" label and item names need a native speaker.
