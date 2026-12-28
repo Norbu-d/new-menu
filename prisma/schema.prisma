@@ -354,6 +354,7 @@ model Order {
   removals OrderItemRemoval[]
   pickup   PickupOrder?
   call     OrderCall?
+  push     OrderPush?
 
   @@unique([shop_id, id])
   @@unique([shop_id, client_ref])
@@ -644,6 +645,21 @@ model OrderCall {
 
   @@unique([shop_id, order_id])
   @@map("order_calls")
+}
+
+/// The phone of a guest who allowed a notification (D-35). A database trigger deletes the row when the order finishes.
+model OrderPush {
+  order_id   String   @id @db.Uuid
+  shop_id    String   @db.Uuid
+  endpoint   String
+  p256dh     String
+  auth       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  order Order @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Cascade)
+
+  @@unique([shop_id, order_id])
+  @@map("order_pushes")
 }
 
 // ─── Platform operator (Phase 11, D-29) ──────────────────────────────────────

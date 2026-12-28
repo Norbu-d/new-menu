@@ -2,6 +2,7 @@ import type { Order, PickupSettings, Shop, Table, TableSession } from "@prisma/c
 import type { Tx } from "../db/tenant.js";
 import { esc } from "../lib/html.js";
 import { pickupSettings } from "./orders.js";
+import { PUSH_CARD, PUSH_SCRIPT } from "./push.js";
 
 /**
  * The "come and get it" call on a guest's phone, for pickup orders and (where the shop chose so) table
@@ -10,7 +11,8 @@ import { pickupSettings } from "./orders.js";
  *  - iPhones mute page sound with the side switch unless the page asks for "playback" audio;
  *  - a locked phone stops the page. While the ring is on we ask the phone to keep its screen on (needs
  *    https), so it does not lock by itself. If the guest locks it or opens another app, it may stay
- *    silent, and the page rings as soon as they come back. Hence also the counter screen;
+ *    silent, and the page rings as soon as they come back. Hence also the notification (push.ts) and the
+ *    counter screen;
  *  - iPhones have no vibration for web pages, in any browser; Firefox on Android accepts it and does nothing.
  * No page can check that a phone really made a noise, so the guest tests the ring and says if it worked.
  * Once called, it rings until staff finish the order: Paid at pickup, or Collected when it is paid already
@@ -34,7 +36,7 @@ export function ringCard(a: { calls: number; who: string; code: string; until: "
   if (a.calls > 0) {
     return `<section class="card rdy" id="call" data-calls="${a.calls}" data-who="${esc(a.who)}" data-code="#${esc(a.code)}" data-until="${a.until}"><h2>Come pick up your order at the counter</h2><p>Say ${esc(a.who)} or #${esc(a.code)}. Your phone keeps ringing until ${UNTIL[a.until]}.</p></section>`;
   }
-  return `<section class="card rg" id="rg"><span class="bell">${BELL}</span><p><b id="rg-h">Test your ring now</b><span id="rg-t">Your phone rings when the food is ready. Tap to hear it, and keep this page open.</span></p><div class="rb"><button type="button" class="btn" id="rg-b">Test the ring</button><button type="button" class="btn ghost" id="rg-n" hidden>No</button></div></section>`;
+  return `<section class="card rg" id="rg"><span class="bell">${BELL}</span><p><b id="rg-h">Test your ring now</b><span id="rg-t">Your phone rings when the food is ready. Tap to hear it, and keep this page open.</span></p><div class="rb"><button type="button" class="btn" id="rg-b">Test the ring</button><button type="button" class="btn ghost" id="rg-n" hidden>No</button></div></section>${PUSH_CARD}`;
 }
 
 /** Works beside STATUS_SCRIPT (orders/status.ts), which swaps in the new <main> on an "online" event. */
@@ -99,7 +101,7 @@ function tick(){var s=document.getElementById('send');if(document.getElementById
   if(q.n!==+c.dataset.calls||Date.now()>=q.until)location.href=p}).catch(function(){})})}
 setInterval(tick,8000);document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});tick()})();`;
 export const watchScript = (nonce: string) => `<script nonce="${nonce}">${WATCH_SCRIPT}</script>`;
-export const ringScript = `<script nonce="__NONCE__">${RING_SCRIPT}${WATCH_SCRIPT}</script>`;
+export const ringScript = `<script nonce="__NONCE__">${RING_SCRIPT}${WATCH_SCRIPT}${PUSH_SCRIPT}</script>`;
 
 export function stepList(labels: string[], reached: number): string {
   return `<ol class="steps">${labels.map((l, i) => `<li class="${i < reached ? "done" : i === reached ? "now" : ""}"${i === reached ? ' aria-current="step"' : ""}><span class="dot"></span>${l}</li>`).join("")}</ol>`;

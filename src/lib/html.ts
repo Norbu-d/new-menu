@@ -27,7 +27,7 @@ export const newNonce = (): string => randomBytes(16).toString("base64");
  */
 export function sendPage(
   reply: FastifyReply,
-  p: { title: string; css: string; body: string; nonce: string; status?: number; refreshSeconds?: number },
+  p: { title: string; css: string; body: string; nonce: string; status?: number; refreshSeconds?: number; worker?: boolean },
 ): FastifyReply {
   const refresh = p.refreshSeconds ? `<noscript><meta http-equiv="refresh" content="${p.refreshSeconds}"></noscript>` : "";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -42,7 +42,7 @@ export function sendPage(
     .header(
       "content-security-policy",
       `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${p.nonce}'; connect-src 'self'; ` +
-        `img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+        `img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'${p.worker ? "; worker-src 'self'" : ""}`,
     )
     .send(html);
 }
