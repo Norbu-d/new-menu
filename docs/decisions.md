@@ -252,3 +252,11 @@ feature. Off stops new orders and lets open ones finish, as with a pause (D-32),
 are open, because a busy shop would never reach that moment. Chose checking the authenticator code in the
 database over the app, because the app role could read its secret and open a session by itself. Chose asking
 for a new code before changes over shorter sessions: a stolen open session can then look but not change.
+
+**D-35 - "Order ready" notifications with standard web push, in our own code.** A page cannot ring while the
+guest is in another app, so the guest may allow a notification on the order page. Chose about 60 lines on
+Node's own crypto over the web-push package, checked against the example in RFC 8291, to add no dependency.
+Chose a signing key made from JWT_SECRET over a new Render variable; changing that secret only means phones
+sign up again. The phone's address is kept only while its order is open, and a database trigger deletes it.
+The message holds no name and no order number. Asked only after a tap on our own button. iPhones allow this
+only for a site on the Home Screen, so there the page says to stay open (accepted by Nidup, 28 December 2026).

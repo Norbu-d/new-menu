@@ -1,13 +1,7 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
-import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { z } from "zod";
+import type { FastifyBaseLogger } from "fastify";
 import { config } from "../config.js";
 import { withTenant } from "../db/tenant.js";
-import { AppError, badRequest, forbidden, notFound } from "../lib/errors.js";
-import { shopIdForPublicId } from "../orders/status.js";
-import { pickupSettings } from "./orders.js";
-import { PublicIdParams } from "./schemas.js";
 
 /**
  * "Your order is ready" as a real phone notification, for guests who said yes on their order page (D-35).
@@ -38,10 +32,7 @@ export function isPushService(v: string): boolean {
     return false;
   }
 }
-const bytes = (n: number) => z.string().max(120).regex(/^[\w-]+=*$/).refine((s) => Buffer.from(s, "base64url").length === n);
-const Body = z.object({ endpoint: z.string().max(1000).refine(isPushService), keys: z.object({ p256dh: bytes(65), auth: bytes(16) }) });
-
-type Phone = { endpoint: string; p256dh: string; auth: string };
+export type Phone = { endpoint: string; p256dh: string; auth: string };
 
 /** RFC 8291: encrypted so that only this phone can read it. */
 export function encrypt(text: string, phone: Pick<Phone, "p256dh" | "auth">): Buffer {
@@ -58,10 +49,13 @@ export function encrypt(text: string, phone: Pick<Phone, "p256dh" | "auth">): Bu
   return Buffer.concat([salt, size, Buffer.from([ours.length]), ours, c.update(Buffer.concat([Buffer.from(text), Buffer.from([2])])), c.final(), c.getAuthTag()]);
 }
 
+/** Whom a push service may contact about these messages: our site. It must be https, also on a test computer. */
+const CONTACT = config.PUBLIC_BASE_URL.startsWith("https:") ? config.PUBLIC_BASE_URL : "https://localhost";
+
 /** Proves to the push service that the message comes from the site the guest allowed. */
 function authorization(endpoint: string): string {
   const part = (o: object) => b64(Buffer.from(JSON.stringify(o)));
-  const body = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 3600, sub: config.PUBLIC_BASE_URL })}`;
+  const body = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 3600, sub: CONTACT })}`;
   return `vapid t=${body}.${b64(sign("sha256", Buffer.from(body), { key: vapid.key, dsaEncoding: "ieee-p1363" }))}, k=${vapid.pub}`;
 }
 
@@ -100,56 +94,6 @@ export async function notifyReady(shopId: string, orderId: string, log: FastifyB
   }
 }
 
-const HALF_DAY = 12 * 3600_000;
-
-async function savePhone(req: FastifyRequest) {
-  const origin = req.headers.origin;
-  if (origin && origin !== "null" && new URL(origin).host !== req.headers.host) throw forbidden("Cross-site request refused");
-  const { publicId } = PublicIdParams.parse(req.params);
-  const body = Body.safeParse(req.body);
-  if (!body.success) throw badRequest("This browser cannot get notifications from us.");
-  const phone: Phone = { endpoint: body.data.endpoint, ...body.data.keys };
-  try {
-    encrypt("", phone); // a key that is not a real one fails here, not when the food is ready
-  } catch {
-    throw badRequest("This browser cannot get notifications from us.");
-  }
-  const shopId = await shopIdForPublicId(publicId);
-  if (!shopId) throw notFound("Order");
-  await withTenant(shopId, async (tx) => {
-    // Locked, so an order that finishes at this moment is not remembered after it was forgotten.
-    await tx.$queryRaw`SELECT id FROM orders WHERE public_id = ${publicId} FOR UPDATE`;
-    const o = await tx.order.findUnique({ where: { public_id: publicId }, include: { session: { select: { is_pickup: true } } } });
-    if (!o || (!o.session.is_pickup && !(await pickupSettings(tx, shopId))?.ring_tables)) throw notFound("Order");
-    if (o.status !== "pending" && o.status !== "preparing") throw new AppError("STALE", 409, "This order is already finished.");
-    await tx.orderPush.deleteMany({ where: { created_at: { lt: new Date(Date.now() - HALF_DAY) } } }); // orders nobody ever finished
-    await tx.orderPush.upsert({ where: { order_id: o.id }, create: { order_id: o.id, shop_id: shopId, ...phone }, update: phone });
-  });
-  return { ok: true };
-}
-
-/** Shows the notification, unless the order's page is on screen and ringing already. A tap opens that page. */
-const WORKER = `self.addEventListener('install',function(){self.skipWaiting()});
-function pages(){return self.clients.matchAll({type:'window',includeUncontrolled:true})}
-function path(c){return new URL(c.url).pathname}
-self.addEventListener('push',function(e){var u='';try{u=e.data.json().u}catch(x){}if(!/^\\/(p\\/o|order)\\/[\\w-]+$/.test(u))return;
- e.waitUntil(pages().then(function(cs){if(cs.some(function(c){return c.visibilityState==='visible'&&path(c)===u}))return;
-  return self.registration.showNotification('Your order is ready',{body:'Come and pick it up at the counter.',tag:u,renotify:true,requireInteraction:true,vibrate:[400,150,400,150,600],icon:'/ring/icon.png',badge:'/ring/badge.png',data:u})}))});
-self.addEventListener('notificationclick',function(e){var u=e.notification.data;e.notification.close();
- e.waitUntil(pages().then(function(cs){var c=cs.filter(function(c){return path(c)===u})[0];return c?c.focus():self.clients.openWindow(u)}))});`;
-
-export async function pushRoutes(app: FastifyInstance): Promise<void> {
-  app.post("/p/o/:publicId/notify", savePhone);
-  app.post("/order/:publicId/notify", savePhone);
-  app.get("/ring-sw.js", async (_req, reply) =>
-    reply.header("content-type", "text/javascript; charset=utf-8").header("cache-control", "no-cache").header("x-content-type-options", "nosniff").send(WORKER),
-  );
-  for (const f of ["icon.png", "badge.png"]) {
-    const png = readFileSync(new URL(`../../public/ring/${f}`, import.meta.url));
-    app.get(`/ring/${f}`, async (_req, reply) => reply.header("content-type", "image/png").header("cache-control", "public, max-age=604800").header("x-content-type-options", "nosniff").send(png));
-  }
-}
-
 /** On the order page while it waits. Hidden until the script knows what this phone can do. */
 export const PUSH_CARD = `<section class="card rg" id="nt" hidden><p><b id="nt-h"></b><span id="nt-t"></span></p><div class="rb"><button type="button" class="btn" id="nt-y">Yes, notify me</button><button type="button" class="btn ghost" id="nt-n">No thanks</button></div></section>`;
 
@@ -164,13 +108,13 @@ can=!ios&&window.isSecureContext&&'serviceWorker'in navigator&&'PushManager'in w
 function $(i){return document.getElementById(i)}
 try{if(st&&sessionStorage.getItem(K))st=''}catch(e){}
 function ui(){var c=$('nt');if(!c)return;var m={ask:['Get a notification when it is ready?','Then you can use other apps while you wait.'],
- wait:['Tap Allow','Your phone asks if we may send notifications.'],on:['We will notify you','You can use other apps. Keep your sound on.'],
+ wait:['Tap Allow','Your phone asks if we may send notifications.'],join:['One moment','Setting up your notification.'],on:['We will notify you','You can use other apps. Keep your sound on.'],
  no:['No notification','That is fine. Keep this page open to hear the ring.'],bad:['Notifications do not work here','Keep this page open to hear the ring.']}[st]||(ios?['Keep this page open','An iPhone rings only while this page is on the screen.']:null);
  c.hidden=!m;if(!m)return;[['nt-h',m[0]],['nt-t',m[1]]].forEach(function(a){if($(a[0]).textContent!==a[1])$(a[0]).textContent=a[1]});$('nt-y').parentNode.hidden=st!=='ask'}
 function set(s){st=s;ui()}
 function key(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})}
 function active(r){return new Promise(function(ok,no){var w=r.installing||r.waiting;if(r.active||!w)return ok(r);w.addEventListener('statechange',function(){if(w.state==='activated')ok(r);else if(w.state==='redundant')no()})})}
-function join(){return navigator.serviceWorker.register('/ring-sw.js',{scope:'/ring/'}).then(active).then(function(r){var o={userVisibleOnly:true,applicationServerKey:key('${vapid.pub}')};
+function join(){set('join');return navigator.serviceWorker.register('/ring-sw.js',{scope:'/ring/'}).then(active).then(function(r){var o={userVisibleOnly:true,applicationServerKey:key('${vapid.pub}')};
   return r.pushManager.subscribe(o).catch(function(){return r.pushManager.getSubscription().then(function(s){if(!s)throw 0;return s.unsubscribe()}).then(function(){return r.pushManager.subscribe(o)})})})
  .then(function(s){return fetch(me+'/notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(s)})}).then(function(r){if(!r.ok)throw 0;set('on')}).catch(function(){set('bad')})}
 document.addEventListener('click',function(e){if(e.target.closest('#nt-n')){try{sessionStorage.setItem(K,'1')}catch(x){}set('no')}

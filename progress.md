@@ -14,6 +14,7 @@
 - **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
 - **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 191 tests green, every page opened and every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
 - **On this branch (`release-all`, local only):** everything for the next release in one place: phases 11 to 14 and the new look. 214 tests green, database update rehearsed. Pickup is off for every restaurant until the super admin turns it on. Steps, migrations and checks: `docs/release-2026-12-29.md`.
+- **On branch `order-ready-notification` (local only, not in the release):** phase 15, one more migration. Waits for a try on a real Android phone.
 - **NEXT ACTION:** go live, only after Nidup has bought the hosting and named a quiet time: follow `docs/release-2026-12-29.md`.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.
@@ -45,6 +46,7 @@
 | 12 | Counter sales & stock | BUILT on `release-all`, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
 | 13 | Pickup orders (no waiter) | BUILT on `release-all`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
 | 14 | Admin switches and stronger login | BUILT on `release-all`, not live | `docs/phases/phase-14-admin-security.md` | `src/admin/*`, `public/admin/*` |
+| 15 | "Order ready" notification | BUILT on `order-ready-notification`, not live | `docs/phases/phase-15-ready-notification.md` | `src/pickup/push.ts`, `src/pickup/push-routes.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

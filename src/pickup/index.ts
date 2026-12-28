@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { pickupGuestRoutes } from "./guest.js";
 import { pickupOwnerRoutes } from "./owner.js";
-import { pushRoutes } from "./push.js";
+import { pushRoutes } from "./push-routes.js";
 import { pickupScreenRoutes } from "./screen.js";
 import { pickupStaffRoutes } from "./staff.js";
 
