@@ -99,6 +99,7 @@ ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p cla
       body: body.replaceAll("__NONCE__", nonce),
       nonce,
       refreshSeconds: sessionOpen ? 15 : undefined,
+      worker: !!ring,
     });
   });
 

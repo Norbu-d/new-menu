@@ -44,6 +44,7 @@
 | 12 | Counter sales & stock | BUILT on `release-all`, not live | `docs/phases/phase-12-counter-stock.md` | `src/staff/counter.ts`, `src/orders/stock.ts` |
 | 13 | Pickup orders (no waiter) | BUILT on `release-all`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
 | 14 | Admin switches and stronger login | BUILT on `release-all`, not live | `docs/phases/phase-14-admin-security.md` | `src/admin/*`, `public/admin/*` |
+| 15 | "Order ready" notification | BUILT on `order-ready-notification`, not live | `docs/phases/phase-15-ready-notification.md` | `src/pickup/push.ts`, `src/pickup/push-routes.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

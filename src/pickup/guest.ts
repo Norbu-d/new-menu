@@ -199,5 +199,6 @@ ${menu}<p class="net" id="net" role="status" hidden>No connection. Still trying 
     css: `${MENU_CSS}${TRACK_CSS}${RING_CSS}.pf{background:#FFF3E3;border-color:#FAD9B0;color:#7C2D12}.pf b{font:800 1.15rem var(--display)}.pf p{margin:4px 0 0}.again{display:block;margin:18px 0 0}`,
     body,
     refreshSeconds: live ? 15 : undefined,
+    worker: live,
   };
 }

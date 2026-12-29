@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { pickupGuestRoutes } from "./guest.js";
 import { pickupOwnerRoutes } from "./owner.js";
+import { pushRoutes } from "./push-routes.js";
 import { pickupScreenRoutes } from "./screen.js";
 import { pickupStaffRoutes } from "./staff.js";
 
@@ -10,4 +11,5 @@ export async function pickupRoutes(app: FastifyInstance): Promise<void> {
   await app.register(pickupScreenRoutes);
   await app.register(pickupStaffRoutes);
   await app.register(pickupOwnerRoutes);
+  await app.register(pushRoutes);
 }

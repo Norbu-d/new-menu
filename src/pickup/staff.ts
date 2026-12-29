@@ -10,6 +10,7 @@ import type { InvoiceDoc } from "../invoices/document.js";
 import { AppError, notFound } from "../lib/errors.js";
 import { returnStock } from "../orders/stock.js";
 import { pickupSettings, voidIfEmpty } from "./orders.js";
+import { notifyReady } from "./push.js";
 import { CancelBody, OrderParams, PayBody } from "./schemas.js";
 
 /**
@@ -53,6 +54,9 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
     return out;
   };
 
+  /** Not awaited: the board answers at once, whatever the phone network does. */
+  const notify = (req: FastifyRequest) => void notifyReady(authOf(req).shop_id, OrderParams.parse(req.params).id, req.log);
+
   app.post("/staff/pickup/:id/accept", { preHandler: requireStaffEvenPaused }, async (req) => {
     const done = await step(req, "accept", async (tx, auth, o) => {
       const p = pickupOf(o);
@@ -75,6 +79,7 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
       await tx.orderCall.create({ data: { order_id: o.id, shop_id: auth.shop_id, ready_at: new Date() } });
       return true;
     });
+    if (done) notify(req);
     return { ok: true, replay: !done };
   });
 
@@ -84,6 +89,7 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
       await tx.orderCall.update({ where: { order_id: o.id }, data: { calls: { increment: 1 } } });
       return true;
     });
+    notify(req);
     return { ok: true };
   });
 
