@@ -51,18 +51,18 @@ Refused on purpose: an email that already owns another restaurant (owner login i
 
 ## The super admin page
 
-`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan, pauses a restaurant, and switches pickup orders and the table ring on or off. A change asks for a new code from your phone when the last one is older than 10 minutes. Signing in on another browser signs the first one out. It has its own login, made from the command line by whoever holds the database address:
+`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan, pauses a restaurant, and switches pickup orders and the table ring on or off. A change asks for a new code from your phone when the last one is older than 10 minutes. Switch on "This is my own laptop" when you sign in, and that browser needs the code only once every 30 days: sign-ins and changes there take just the password. **My login** changes your password and makes every laptop ask for a code again. Signing in on another browser signs the first one out. It has its own login, made from the command line by whoever holds the database address:
 
     npm run new-admin -- --email you@example.bt --live
     npm run new-admin -- --email you@example.bt --live --reset     # lost the password or the phone
 
 `--live` asks for the live database address (Neon: Connect, pooled switched off, Copy). The address stays hidden and is not saved. Never put it in `.env`: the tests would then run on real restaurants. Without `--live` the command uses the local database.
 
-It prints a password, a QR code for an authenticator app and the same code as a typed key, once. Save the password and the key in a password manager: with the key, a new phone works without a reset.
+It asks for a password of your own, 12 or more characters. Press Enter without typing and it makes one. Then it prints a QR code for an authenticator app and the same code as a typed key, once. Save both in a password manager: with the key, a new phone works without a reset.
 
 **An owner forgot the password:** check it is really the owner (call the number you know), then `/admin/` -> Reset owner password, and send the new one privately. It also clears the pause after 10 wrong tries on that email. If the same internet connection had 20 wrong tries, wait up to 15 minutes.
 
-**You lost the admin password or phone:** run the second command. The old password, the old phone's codes and open admin sessions stop at once, and a pause after wrong codes ends. The way back in is your Neon account, so give that a strong password, two-step sign-in and its own recovery codes.
+**You lost the admin password or phone:** run the second command. The old password, the old phone's codes, trusted laptops and open admin sessions stop at once, and a pause after wrong codes ends. The way back in is your Neon account, so give that a strong password, two-step sign-in and its own recovery codes.
 
 ## On the VPS
 

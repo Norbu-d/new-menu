@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
-  var view = $("#view"), S = { view: "shops", shops: [], base: "" };
+  var view = $("#view"), S = { view: "shops", shops: [], base: "", trusted: false };
 
   function h(tag, attrs) {
     var el = document.createElement(tag);
@@ -27,21 +27,24 @@
       .then(function (r) { return r.text().then(function (t) {
         var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
         if (r.status === 401 && path !== "login" && path !== "me") { login("You were signed out. Please sign in again."); throw new Error("auth"); }
-        if (r.status === 403 && j && j.error && j.error.code === "CONFIRM_CODE") return askCode().then(function (ok) { return ok ? api(method, path, body) : { ok: false, body: null, msg: "Nothing was changed. This needs a new code from your phone." }; });
-        return { ok: r.ok, body: j, msg: j && j.error ? (j.error.issues && j.error.issues[0] ? j.error.issues[0].message : j.error.message) : "That did not work. Nothing was changed." };
+        if (r.status === 403 && j && j.error && j.error.code === "CONFIRM_CODE") return askCode().then(function (ok) { return ok ? api(method, path, body) : { ok: false, body: null, msg: "Nothing was changed. This needs " + (S.trusted ? "your password." : "a new code from your phone.") }; });
+        return { ok: r.ok, code: j && j.error ? j.error.code : "", body: j, msg: j && j.error ? (j.error.issues && j.error.issues[0] ? j.error.issues[0].message : j.error.message) : "That did not work. Nothing was changed." };
       }); });
   }
 
-  /** A change needs a code typed in the last 10 minutes. Ask for one, then the change goes on by itself. */
+  /** A change needs a code from the last 10 minutes, or the password on a trusted laptop. Ask, then the change goes on by itself. */
   function askCode() {
     return new Promise(function (done, fail) {
-      var d = dialog("Is it really you?", "Type the 6 digits your authenticator app shows now. You will not be asked again for 10 minutes."), err = h("p", { cls: "err", role: "alert" });
-      var inp = h("input", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "6 digits", "aria-label": "Code from your authenticator app", required: "" }), go = h("button", { cls: "btn", text: "Continue" });
+      var own = S.trusted, d = dialog("Is it really you?", (own ? "Type your password." : "Type the 6 digits your authenticator app shows now.") + " You will not be asked again for 10 minutes."), err = h("p", { cls: "err", role: "alert" });
+      var inp = own ? h("input", { type: "password", autocomplete: "current-password", "aria-label": "Your password", required: "" }) :
+        h("input", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "6 digits", "aria-label": "Code from your authenticator app", required: "" }), go = h("button", { cls: "btn", text: "Continue" });
       function stop() { d.shut(); done(false); }
       d.addEventListener("cancel", function () { done(false); });
       d.appendChild(h("form", { on: { submit: function (e) {
         e.preventDefault(); go.disabled = true; err.textContent = "";
-        api("POST", "confirm", { code: inp.value }).then(function (r) { if (r.ok) { d.shut(); done(true); return; } go.disabled = false; err.textContent = r.msg; inp.value = ""; inp.focus(); })
+        api("POST", "confirm", own ? { password: inp.value } : { code: inp.value }).then(function (r) { if (r.ok) { d.shut(); done(true); return; }
+          if (r.code === "NEED_CODE") { S.trusted = false; d.shut(); askCode().then(done, fail); return; }
+          go.disabled = false; err.textContent = r.msg; inp.value = ""; inp.focus(); })
           .catch(function (x) { if (x.message === "auth") return fail(x); go.disabled = false; err.textContent = "No connection. Check the internet and try again."; });
       } } }, inp, err, h("div", { cls: "dlg-acts" }, btn("Go back", "alt", stop), go)));
       open(d); inp.focus();
@@ -52,15 +55,21 @@
   function login(msg) {
     document.querySelectorAll("dialog").forEach(function (d) { d.remove(); });
     $("#shell").hidden = true; clear(view); $("#login").hidden = false; $("#news").hidden = true; $("#l-err").textContent = msg || ""; $("#l-pw").value = ""; $("#l-code").value = "";
-    $("#l-email").focus();
+    $("#l-trust").checked = false; second(true); $("#l-email").focus();
+    return api("GET", "laptop").then(function (r) { second(!(r.ok && r.body.trusted)); }).catch(function () {});
   }
-  function start(email) { $("#login").hidden = true; $("#shell").hidden = false; $("#who").textContent = "Signed in as " + email; show("shops"); }
+  /** Show or hide the code field. */
+  function second(on) { $("#l-2nd").hidden = !on; $("#l-code").required = on; $("#l-known").hidden = on; }
+  function start(b) { S.trusted = !!b.trusted; $("#login").hidden = true; $("#shell").hidden = false; $("#who").textContent = "Signed in as " + b.email; show("shops"); }
   $("#login").addEventListener("submit", function (e) {
     e.preventDefault(); var go = $("#l-go"); go.disabled = true; $("#l-err").textContent = "";
-    api("POST", "login", { email: $("#l-email").value, password: $("#l-pw").value, code: $("#l-code").value }).then(function (r) {
+    api("POST", "login", { email: $("#l-email").value, password: $("#l-pw").value, code: $("#l-code").value, trust: $("#l-trust").checked }).then(function (r) {
       go.disabled = false; $("#l-code").value = "";
-      if (!r.ok) { $("#l-err").textContent = r.msg; $("#l-code").focus(); return; }
-      $("#l-pw").value = ""; start(r.body.email); tell(r.body.news || {});
+      if (!r.ok) {
+        $("#l-err").textContent = r.msg; if (!$("#l-2nd").hidden) { $("#l-code").focus(); return; }
+        $("#l-pw").focus(); api("GET", "laptop").then(function (x) { if (x.ok && !x.body.trusted) { second(true); $("#l-err").textContent = "This laptop needs a code from your phone again."; $("#l-code").focus(); } }).catch(function () {}); return;
+      }
+      $("#l-pw").value = ""; start(r.body); tell(r.body.news || {});
     }).catch(function () { go.disabled = false; $("#l-err").textContent = "No connection. Check the internet and try again."; });
   });
   /** Was the last sign-in you, and has anyone been guessing codes? */
@@ -223,13 +232,13 @@
 
   // ---------- activity ----------
   var FEAT = { pickup: "Pickup orders", table_ring: "Ring for table guests" };
-  var ACT = { sign_in: "Signed in", wrong_code: "Wrong code typed", login_reset: "This login was reset", feature_on: "Turned on a feature", feature_off: "Turned off a feature", reset_owner_password: "Reset the owner password", reset_staff_pin: "Reset the staff PIN", unlock_tablets: "Unlocked tablets", pause: "Paused", resume: "Resumed", change_plan: "Changed the plan", add_restaurant: "Added the restaurant" };
+  var ACT = { sign_in: "Signed in", wrong_code: "Wrong code typed", login_reset: "This login was reset", trust_laptop: "Trusted a laptop for 30 days", forget_laptops: "Forgot trusted laptops", change_password: "Changed the password of this login", feature_on: "Turned on a feature", feature_off: "Turned off a feature", reset_owner_password: "Reset the owner password", reset_staff_pin: "Reset the staff PIN", unlock_tablets: "Unlocked tablets", pause: "Paused", resume: "Resumed", change_plan: "Changed the plan", add_restaurant: "Added the restaurant" };
   function detail(a) {
     var d = a.detail || {};
     if (a.action === "change_plan") return (PLAN[d.from] || d.from) + " to " + (PLAN[d.to] || d.to);
     if (a.action === "reset_owner_password") return d.owner || "";
     if (a.action === "add_restaurant") return d.owner + ", " + (PLAN[d.plan] || d.plan) + " plan";
-    if (a.action === "sign_in") return d.ended_other ? "Signed out another browser" : "";
+    if (a.action === "sign_in") return [d.trusted_laptop ? "Trusted laptop, no code" : "", d.ended_other ? "signed out another browser" : ""].filter(Boolean).join(", ");
     if (a.action === "wrong_code") return d.paused ? "Fifth in a row: login paused for 15 minutes" : "";
     if (FEAT[d.feature]) return FEAT[d.feature] + (d.open_orders ? ", " + d.open_orders + " still open then" : "");
     if (a.action === "unlock_tablets") return d.tablets_unlocked + " unlocked";
@@ -246,5 +255,26 @@
     });
   };
 
-  api("GET", "me").then(function (r) { if (r.ok) start(r.body.email); else login(); }).catch(function () { login("No connection. Check the internet and try again."); });
+  // ---------- my login ----------
+  views.me = function () {
+    clear(view);
+    var now = h("input", { type: "password", autocomplete: "current-password", required: "" }), a = h("input", { type: "password", autocomplete: "new-password", minlength: "12", required: "" }), b = h("input", { type: "password", autocomplete: "new-password", required: "" });
+    var err = h("p", { cls: "err full", role: "alert" }), go = h("button", { cls: "btn", text: "Change password" });
+    function l(t, i, s) { return h("label", null, t, i, s ? h("small", { text: s }) : null); }
+    var form = h("form", { cls: "adm-form", on: { submit: function (e) {
+      e.preventDefault(); err.textContent = ""; if (a.value !== b.value) { err.textContent = "The two new passwords are not the same."; b.focus(); return; }
+      go.disabled = true;
+      api("POST", "password", { current: now.value, next: a.value }).then(function (r) {
+        go.disabled = false; if (!r.ok) { err.textContent = r.msg; return; }
+        S.trusted = false; views.me(); toast("Password changed. Your next sign-in needs a code once.");
+      }).catch(function (x) { if (x.message !== "auth") { go.disabled = false; err.textContent = "No connection. The password may not have changed: check before you try again."; } });
+    } } }, l("Password now", now), l("New password", a, "12 or more characters. Four unrelated words are easy to remember."), l("New password again", b), err, h("div", { cls: "full" }, go));
+    view.appendChild(h("section", { cls: "card" }, h("h2", { text: "Change your password" }), h("p", { cls: "muted", text: "Trusted laptops, this one too, then need a code from your phone once more." }), form));
+    view.appendChild(h("section", { cls: "card" }, h("h2", { text: "Trusted laptops" }),
+      h("p", { cls: "muted", text: (S.trusted ? "This laptop is trusted: it asks for a code once every 30 days." : "This browser is not trusted: it asks for a code at every sign-in. To change that, switch on 'This is my own laptop' when you sign in.") + " If a laptop is lost or sold, make all of them ask again." }),
+      btn("Ask for a code everywhere", "alt", function () { api("POST", "forget-laptops").then(function (r) { if (!r.ok) return toast(r.msg); S.trusted = false; views.me(); toast("Done. Every laptop needs a code at its next sign-in."); }).catch(function (x) { if (x.message !== "auth") toast("No connection. Nothing was changed."); }); })));
+    return Promise.resolve();
+  };
+
+  api("GET", "me").then(function (r) { if (r.ok) start(r.body); else login(); }).catch(function () { login("No connection. Check the internet and try again."); });
 })();

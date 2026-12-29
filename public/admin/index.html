@@ -16,7 +16,11 @@
   <p class="muted">Only for running the service. Restaurant owners sign in at <a href="/owner/">the owner dashboard</a>.</p>
   <label>Email<input id="l-email" type="email" autocomplete="username" required></label>
   <label>Password<input id="l-pw" type="password" autocomplete="current-password" required></label>
-  <label>Code from your authenticator app<input id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6 digits" required></label>
+  <div id="l-2nd" class="adm-2nd">
+    <label>Code from your authenticator app<input id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6 digits" required></label>
+    <label class="check"><input id="l-trust" type="checkbox"><span>This is my own laptop. Ask for the code here only once every 30 days.</span></label>
+  </div>
+  <p id="l-known" class="muted" hidden>This laptop is trusted, so you need no code now.</p>
   <p id="l-err" class="err" role="alert"></p>
   <button id="l-go" class="btn wide">Sign in</button>
 </form>
@@ -27,6 +31,7 @@
       <button type="button" class="btn alt" data-v="shops">Restaurants</button>
       <button type="button" class="btn alt" data-v="add">Add a restaurant</button>
       <button type="button" class="btn alt" data-v="log">Activity</button>
+      <button type="button" class="btn alt" data-v="me">My login</button>
       <button type="button" class="btn alt" id="out">Sign out</button>
     </nav>
   </header>

@@ -678,6 +678,7 @@ model Operator {
   created_at     DateTime @default(now()) @db.Timestamptz(6)
 
   sessions OperatorSession[]
+  devices  OperatorDevice[]
   actions  OperatorAction[]
 
   @@map("operators")
@@ -690,6 +691,7 @@ model OperatorSession {
   expires_at   DateTime  @db.Timestamptz(6)
   last_seen_at DateTime  @default(now()) @db.Timestamptz(6)
   confirmed_at DateTime  @default(now()) @db.Timestamptz(6) // last code typed; a change needs one in the last 10 minutes
+  without_code Boolean   @default(false) // opened from a trusted laptop
   revoked_at   DateTime? @db.Timestamptz(6)
   created_at   DateTime  @default(now()) @db.Timestamptz(6)
 
@@ -700,6 +702,21 @@ model OperatorSession {
 }
 
 /// Append-only (a trigger refuses UPDATE and DELETE). detail never holds a password, PIN or hash.
+/// A laptop that gave a code and is not asked for one again for 30 days (D-36).
+model OperatorDevice {
+  id          String    @id @db.Uuid
+  operator_id String    @db.Uuid
+  token_hash  String // sha256 of a 256-bit random secret
+  expires_at  DateTime  @db.Timestamptz(6)
+  revoked_at  DateTime? @db.Timestamptz(6)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+
+  operator Operator @relation(fields: [operator_id], references: [id], onDelete: Restrict)
+
+  @@index([operator_id])
+  @@map("operator_devices")
+}
+
 model OperatorAction {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   operator_id    String   @db.Uuid

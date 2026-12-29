@@ -15,6 +15,7 @@
 - **Last completed:** release of phases 9 to 14 and the new look, live since 29 December 2026, 6:41 pm (commit 3453621). Paid Render and Neon Launch. Backup and restore test passed first. Live data unchanged: 1 shop, 6 orders, 41 menu items.
 - Pickup is off for every restaurant until the super admin turns it on. How the release went and how to go back: `docs/release-2026-12-29.md`.
 - **Second update, live since 29 December 2026, 7:12 pm (commit 9591999):** logo and Google search (phase 17), full screen for staff (16), order-ready notification (15). `PUBLIC_BASE_URL` is https://menuqrbhutan.com. Real phones are not tried yet.
+- **Waiting for Nidup's yes (branch `easier-admin-login`):** phase 18, own admin password and a code once in 30 days. One small migration, so a tested backup first.
 - **NEXT ACTION:** Nidup signs in as super admin (login made, not used yet), then adds the 3 new shops and prints their QR codes.
 - **Blockers:**
   - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.

@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse, RouteOptions } from "fastify";
 import { requireAdmin } from "../src/admin/auth.js";
 import { addressIn, saveOperator } from "../src/admin/cli.js";
+import { adminPasswordProblem } from "../src/admin/password.js";
 import { codeForStep, newTotpSecret, stepAt } from "../src/admin/totp.js";
 import { resetLoginLimits } from "../src/auth/loginLimit.js";
 import { prisma } from "../src/db/client.js";
@@ -60,6 +61,7 @@ after(async () => {
   await ownerDb.operatorAction.deleteMany({ where: { operator: { email } } });
   await ownerDb.$executeRawUnsafe("ALTER TABLE operator_actions ENABLE TRIGGER operator_actions_no_change");
   await ownerDb.operatorSession.deleteMany({ where: { operator: { email } } });
+  await ownerDb.operatorDevice.deleteMany({ where: { operator: { email } } });
   await ownerDb.operator.delete({ where: { email } });
   for (const id of [S.shopId, ...made]) await dropShop(id);
   await app.close();
@@ -87,11 +89,11 @@ describe("authenticator codes", () => {
 });
 
 describe("who gets in", () => {
-  it("every /admin/api route except login and logout has the admin guard, and refuses owner and staff logins", async () => {
+  it("every /admin/api route except login, logout and the trusted laptop check has the admin guard, and refuses owner and staff logins", async () => {
     const api = routes.filter((r) => r.url.startsWith("/admin/api/") && r.method !== "HEAD");
     assert.ok(api.length >= 10);
     const open = api.filter((r) => ![r.preHandler ?? []].flat().includes(requireAdmin as never)).map((r) => r.url).sort();
-    assert.deepEqual(open, ["/admin/api/login", "/admin/api/logout"]);
+    assert.deepEqual(open, ["/admin/api/laptop", "/admin/api/login", "/admin/api/logout"]);
     for (const r of api.filter((x) => !open.includes(x.url))) {
       const url = r.url.replace(/:\w+/g, S.shopId);
       const method = [r.method].flat()[0] as "GET";
@@ -214,11 +216,11 @@ describe("who gets in", () => {
   });
 
   it("the app's database role cannot touch the tables, or call a function without a live session", async () => {
-    for (const t of ["operators", "operator_sessions", "operator_actions"]) {
+    for (const t of ["operators", "operator_sessions", "operator_actions", "operator_devices"]) {
       await assert.rejects(prisma.$queryRawUnsafe(`SELECT * FROM ${t}`), /permission denied/, t);
     }
     const operator = await ownerDb.operator.findUniqueOrThrow({ where: { email } });
-    for (const f of [`admin_require('${randomUUID()}'::uuid, 'x')`, `admin_require_fresh('${randomUUID()}'::uuid, 'x')`, `admin_use_code('${operator.id}'::uuid, '1')`, "admin_code_step('A', '1', 1::bigint)"]) {
+    for (const f of [`admin_require('${randomUUID()}'::uuid, 'x')`, `admin_require_fresh('${randomUUID()}'::uuid, 'x')`, `admin_use_code('${operator.id}'::uuid, '1')`, "admin_code_step('A', '1', 1::bigint)", `admin_device_owner('${randomUUID()}'::uuid, 'x')`]) {
       await assert.rejects(prisma.$queryRawUnsafe(`SELECT ${f}`), /permission denied/, f);
     }
     // Someone who can run SQL as the app still needs the phone: no secret to read, and no session without a code.
@@ -226,6 +228,12 @@ describe("who gets in", () => {
     assert.deepEqual(Object.keys(seen!).sort(), ["id", "password_hash"]);
     const [opened] = await prisma.$queryRawUnsafe<{ ok: boolean }[]>(`SELECT admin_open_session('${operator.id}'::uuid, '${await wrongCode()}', '${randomUUID()}'::uuid, 'x', 60) AS ok`);
     assert.equal(opened!.ok, false);
+    const dev = await ownerDb.operatorDevice.create({ data: { id: randomUUID(), operator_id: operator.id, token_hash: "the real hash", expires_at: new Date(Date.now() + 60_000) } });
+    for (const h of ["x", ""]) {
+      const [t] = await prisma.$queryRawUnsafe<{ ok: boolean }[]>(`SELECT admin_open_trusted_session('${operator.id}'::uuid, '${dev.id}'::uuid, '${h}', '${randomUUID()}'::uuid, 'x', 60) AS ok`);
+      assert.equal(t!.ok, false, "a laptop's id alone opens nothing");
+    }
+    await ownerDb.operatorDevice.delete({ where: { id: dev.id } });
     const fns = await ownerDb.$queryRaw<{ name: string; args: string; definer: boolean; pub: boolean }[]>`
       SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args, p.prosecdef AS definer,
              EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0) AS pub
@@ -233,10 +241,112 @@ describe("who gets in", () => {
     assert.ok(fns.length >= 12);
     assert.ok(fns.every((f) => f.definer && !f.pub));
     const fake: Record<string, string> = { uuid: `'${S.shopId}'`, text: "'full'", boolean: "true", integer: "5" };
-    for (const f of fns.filter((x) => !["admin_require", "admin_require_fresh", "admin_use_code", "admin_code_step", "admin_login_candidate", "admin_open_session", "admin_sign_out"].includes(x.name))) {
+    for (const f of fns.filter((x) => !["admin_require", "admin_require_fresh", "admin_use_code", "admin_code_step", "admin_login_candidate", "admin_open_session", "admin_sign_out", "admin_device_owner", "admin_device_known", "admin_open_trusted_session"].includes(x.name))) {
       const args = f.args.split(", ").map((a) => { const t = a.split(" ").slice(1).join(" "); return `${fake[t]}::${t}`; });
       await assert.rejects(prisma.$queryRawUnsafe(`SELECT 1 FROM (SELECT ${f.name}(${args.join(", ")})) x`), /ADMIN_SIGNED_OUT/, f.name);
     }
+  });
+
+  describe("own password and trusted laptop", () => {
+    const mine = "yak ladder plum monsoon";
+    const later = (o: object) => ownerDb.operatorSession.updateMany({ where: { operator: { email }, revoked_at: null }, data: o });
+    const at = (admt: string, method: InjectOptions["method"], url: string, payload?: object, cookie = adm) => app.inject({ method, url: `/admin/api/${url}`, cookies: { adm: cookie, admt }, ...(payload ? { payload } : {}) });
+    const trusted = async (admt: string) => (await at(admt, "GET", "laptop")).json().trusted;
+    const trust = async () => { const r = await login({ email, password: op.password, code: await freshCode(), trust: true }); assert.equal(r.statusCode, 200, r.body); adm = cookieOf(r, "adm")!; return cookieOf(r, "admt")!; };
+
+    it("refuses easy passwords", () => {
+      for (const p of ["short words", "123456789012345", "aaaaaaaaaaaaaaa", "my password is long", `xx ${email.split("@")[0]} yy zz`]) assert.ok(adminPasswordProblem(p, email), p);
+      assert.equal(adminPasswordProblem(mine, email), null);
+    });
+
+    it("the operator chooses a password, on the command line or on the page", async () => {
+      await assert.rejects(saveOperator(ownerDb, email, true, "tooshort"), /at least 12/);
+      await signIn();
+      assert.equal((await call("POST", "password", { current: "wrong", next: mine })).json().error.code, "WRONG_PASSWORD");
+      assert.equal((await call("POST", "password", { current: op.password, next: "tooshort" })).statusCode, 400);
+      await later({ confirmed_at: new Date(Date.now() - 11 * 60_000) });
+      assert.equal((await call("POST", "password", { current: op.password, next: mine })).json().error.code, "CONFIRM_CODE");
+      assert.equal((await call("POST", "confirm", { code: await freshCode() })).statusCode, 200);
+      const r = await call("POST", "password", { current: op.password, next: mine });
+      assert.equal(r.statusCode, 200, r.body);
+      assert.equal((await call("GET", "me")).statusCode, 200, "the open page stays signed in");
+      assert.equal((await login({ email, password: op.password, code: await freshCode() })).statusCode, 401, "old password");
+      op.password = mine;
+      await signIn();
+    });
+
+    it("asks for the code on every browser, except one that was marked after a code", async () => {
+      assert.equal((await login({ email, password: op.password })).statusCode, 401);
+      assert.equal((await login({ email, password: op.password, code: "" })).statusCode, 401);
+      const plain = await login({ email, password: op.password, code: await freshCode() });
+      assert.equal(cookieOf(plain, "admt"), undefined, "not marked unless asked");
+      const admt = await trust();
+      const c = await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: op.password, trust: true } });
+      assert.equal(c.statusCode, 200, c.body);
+      assert.equal(cookieOf(c, "admt"), undefined, "a sign-in without a code does not start 30 new days");
+      assert.equal((await lastAction()).action, "sign_in");
+      assert.deepEqual((await lastAction()).detail, { ended_other: 1, trusted_laptop: true });
+      assert.equal((await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: "wrong" } })).statusCode, 401);
+      assert.equal((await login({ email, password: op.password })).statusCode, 401, "another browser");
+      assert.equal(await trusted("forged"), false);
+      adm = cookieOf(c, "adm")!;
+      assert.equal((await at(admt, "GET", "me")).json().trusted, true);
+      assert.equal((await call("GET", "me")).json().trusted, false);
+      // A session that opened without a code cannot make a laptop trusted, not even with SQL as the app.
+      const open = await ownerDb.operatorSession.findFirstOrThrow({ where: { operator: { email }, revoked_at: null } });
+      const [t] = await prisma.$queryRaw<{ ok: boolean }[]>`SELECT admin_trust_device(${open.id}::uuid, ${open.token_hash}, ${randomUUID()}::uuid, 'x') AS ok`;
+      assert.equal(t!.ok, false);
+    });
+
+    it("a change asks for the password on a trusted laptop, and for a code anywhere else", async () => {
+      const admt = await trust();
+      const change = () => at(admt, "PUT", `shops/${S.shopId}/tier`, { tier: "full" });
+      await later({ confirmed_at: new Date(Date.now() - 11 * 60_000) });
+      assert.equal((await change()).json().error.code, "CONFIRM_CODE");
+      assert.equal((await at(admt, "POST", "confirm", { password: "wrong" })).json().error.code, "WRONG_PASSWORD");
+      assert.equal((await call("POST", "confirm", { password: op.password })).json().error.code, "NEED_CODE", "stolen session without the laptop");
+      assert.equal((await call("POST", "confirm", {})).statusCode, 400);
+      assert.equal((await change()).statusCode, 403);
+      assert.equal((await at(admt, "POST", "confirm", { password: op.password })).statusCode, 200);
+      assert.equal((await change()).statusCode, 200);
+      for (let i = 0; i < 9; i++) await at(admt, "POST", "confirm", { password: "wrong" });
+      assert.equal((await at(admt, "POST", "confirm", { password: op.password })).statusCode, 429, "wrong passwords here count like wrong sign-ins");
+    });
+
+    it("trust ends after 30 days, on request, on a new password and on --reset", async () => {
+      const refused = async (admt: string, why: string) => {
+        assert.equal(await trusted(admt), false, why);
+        assert.equal((await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: op.password } })).statusCode, 401, why);
+      };
+      const old = await trust();
+      const row = await ownerDb.operatorDevice.findFirstOrThrow({ where: { operator: { email }, revoked_at: null }, orderBy: { created_at: "desc" } });
+      const days = (row.expires_at.getTime() - Date.now()) / 86_400_000;
+      assert.ok(days > 29.9 && days <= 30.01);
+      await ownerDb.operatorDevice.update({ where: { id: row.id }, data: { expires_at: new Date(Date.now() - 1000) } });
+      await refused(old, "30 days over");
+      const lost = await trust();
+      assert.ok((await call("POST", "forget-laptops")).json().forgotten >= 1);
+      await refused(lost, "asked everywhere");
+      const before = await trust();
+      const next = `${mine} river`;
+      assert.equal((await call("POST", "password", { current: op.password, next })).statusCode, 200);
+      op.password = next;
+      await refused(before, "new password");
+      const reset = await trust();
+      op = await saveOperator(ownerDb, email, true);
+      await refused(reset, "--reset");
+      await signIn();
+    });
+
+    it("wrong codes elsewhere do not lock the operator out of their own laptop", async () => {
+      const admt = await trust();
+      for (let i = 0; i < 5; i++) await login({ email, password: op.password, code: await wrongCode() });
+      resetLoginLimits();
+      const r = await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: op.password } });
+      assert.equal(r.statusCode, 200, r.body);
+      await ownerDb.operator.update({ where: { email }, data: { locked_until: null } });
+      await signIn();
+    });
   });
 
   it("the action log cannot be edited, even by the database owner", async () => {
@@ -404,7 +514,7 @@ describe("what it can do", () => {
   it("logged every action, with no password, PIN or hash in the log", async () => {
     const rows = await ownerDb.operatorAction.findMany({ where: { operator: { email } } });
     const kinds = new Set(rows.map((r) => r.action));
-    for (const k of ["sign_in", "reset_owner_password", "reset_staff_pin", "unlock_tablets", "pause", "resume", "change_plan", "add_restaurant", "wrong_code", "login_reset", "feature_on", "feature_off"]) assert.ok(kinds.has(k), k);
+    for (const k of ["sign_in", "reset_owner_password", "reset_staff_pin", "unlock_tablets", "pause", "resume", "change_plan", "add_restaurant", "wrong_code", "login_reset", "feature_on", "feature_off", "trust_laptop", "forget_laptops", "change_password"]) assert.ok(kinds.has(k), k);
     const text = JSON.stringify(rows.map((r) => r.detail));
     assert.ok(!text.includes(S.ownerPassword) && !text.includes(`"${S.pin}"`) && !/argon2|password|"pin"/.test(text));
     assert.equal((await call("GET", "actions")).json().actions.length, Math.min(100, rows.length));

@@ -4,6 +4,10 @@
 .adm-login h1,.adm-top h1{font:italic 900 1.9rem/1.1 var(--display);margin:0}
 .adm-login label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.88rem}
 .adm-login p{margin:0}
+.adm-2nd{display:flex;flex-direction:column;gap:14px}
+.adm-2nd[hidden]{display:none}
+.adm-login label.check{flex-direction:row;align-items:flex-start;gap:10px;font-weight:500}
+.adm-login label.check input{flex:none;margin:0}
 .adm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .adm-top p{margin:4px 0 0}
 .adm-top nav{display:flex;gap:8px;flex-wrap:wrap}
@@ -24,7 +28,7 @@
 .adm-form small{font-weight:400;color:var(--muted)}
 .adm-form .check{flex-direction:row;align-items:center;gap:10px}
 .adm-form .full{grid-column:1/-1}
-.adm-login input,.adm-form input:not([type=checkbox]),.adm-form select,.find,.dlg select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:44px}
+.adm-login input:not([type=checkbox]),.adm-form input:not([type=checkbox]),.adm-form select,.find,.dlg select{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:44px}
 .find{margin-bottom:16px}
 @media(max-width:560px){.shop-f{grid-template-columns:repeat(2,minmax(0,1fr))}.shop-f > :first-child{grid-column:1/-1}.adm-top nav{width:100%}.adm-top nav .btn{flex:1 1 40%}}
 .log td{vertical-align:top}
