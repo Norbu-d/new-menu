@@ -4,7 +4,7 @@
 
 ## Done
 - [x] Own password, 12 or more characters, on the page (My login) or when making or resetting the login. Easy guesses are refused.
-- [x] "This is my own laptop" at sign-in: that browser needs a code once in 30 days, for sign-ins and for changes.
+- [x] "This is my own laptop" at sign-in: that browser needs a code once in 10 days, for sign-ins and for changes.
 - [x] Every other browser needs the code each time, as before.
 - [x] A new password, a reset or "Ask for a code everywhere" ends the trust on all laptops.
 - [x] Activity shows sign-ins without a code, trusted laptops and password changes.

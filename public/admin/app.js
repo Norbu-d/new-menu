@@ -232,7 +232,7 @@
 
   // ---------- activity ----------
   var FEAT = { pickup: "Pickup orders", table_ring: "Ring for table guests" };
-  var ACT = { sign_in: "Signed in", wrong_code: "Wrong code typed", login_reset: "This login was reset", trust_laptop: "Trusted a laptop for 30 days", forget_laptops: "Forgot trusted laptops", change_password: "Changed the password of this login", feature_on: "Turned on a feature", feature_off: "Turned off a feature", reset_owner_password: "Reset the owner password", reset_staff_pin: "Reset the staff PIN", unlock_tablets: "Unlocked tablets", pause: "Paused", resume: "Resumed", change_plan: "Changed the plan", add_restaurant: "Added the restaurant" };
+  var ACT = { sign_in: "Signed in", wrong_code: "Wrong code typed", login_reset: "This login was reset", trust_laptop: "Trusted a laptop for 10 days", forget_laptops: "Forgot trusted laptops", change_password: "Changed the password of this login", feature_on: "Turned on a feature", feature_off: "Turned off a feature", reset_owner_password: "Reset the owner password", reset_staff_pin: "Reset the staff PIN", unlock_tablets: "Unlocked tablets", pause: "Paused", resume: "Resumed", change_plan: "Changed the plan", add_restaurant: "Added the restaurant" };
   function detail(a) {
     var d = a.detail || {};
     if (a.action === "change_plan") return (PLAN[d.from] || d.from) + " to " + (PLAN[d.to] || d.to);
@@ -271,7 +271,7 @@
     } } }, l("Password now", now), l("New password", a, "12 or more characters. Four unrelated words are easy to remember."), l("New password again", b), err, h("div", { cls: "full" }, go));
     view.appendChild(h("section", { cls: "card" }, h("h2", { text: "Change your password" }), h("p", { cls: "muted", text: "Trusted laptops, this one too, then need a code from your phone once more." }), form));
     view.appendChild(h("section", { cls: "card" }, h("h2", { text: "Trusted laptops" }),
-      h("p", { cls: "muted", text: (S.trusted ? "This laptop is trusted: it asks for a code once every 30 days." : "This browser is not trusted: it asks for a code at every sign-in. To change that, switch on 'This is my own laptop' when you sign in.") + " If a laptop is lost or sold, make all of them ask again." }),
+      h("p", { cls: "muted", text: (S.trusted ? "This laptop is trusted: it asks for a code once every 10 days." : "This browser is not trusted: it asks for a code at every sign-in. To change that, switch on 'This is my own laptop' when you sign in.") + " If a laptop is lost or sold, make all of them ask again." }),
       btn("Ask for a code everywhere", "alt", function () { api("POST", "forget-laptops").then(function (r) { if (!r.ok) return toast(r.msg); S.trusted = false; views.me(); toast("Done. Every laptop needs a code at its next sign-in."); }).catch(function (x) { if (x.message !== "auth") toast("No connection. Nothing was changed."); }); })));
     return Promise.resolve();
   };

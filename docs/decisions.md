@@ -262,9 +262,9 @@ sign up again. The phone's address is kept only while its order is open, and a d
 The message holds no name and no order number. Asked only after a tap on our own button. iPhones allow this
 only for a site on the Home Screen, so there the page says to stay open (accepted by Nidup, 28 December 2026).
 
-**D-36 - The operator may choose their password, and their own laptop asks for the code once in 30 days.**
-Nidup found the made-up password and a code at every sign-in too much, and chose this on 29 December 2026.
+**D-36 - The operator may choose their password, and their own laptop asks for the code once in 10 days.**
+Nidup found the made-up password and a code at every sign-in too much, and chose this on 29 December 2026: first every 30 days, then every 10.
 Any other browser still needs the code each time. The database keeps the list of trusted laptops, so the app
 alone cannot open a session without a code. On a trusted laptop a change asks for the password instead of a
 code. Cost: someone with that laptop, unlocked, and the password gets in. So a new password, a reset or one
-button makes every laptop ask again, and the 30 days never extend by themselves.
+button makes every laptop ask again, and the 10 days never extend by themselves.

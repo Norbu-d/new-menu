@@ -1,4 +1,4 @@
--- Phase 18: the operator's own password, and a laptop that is asked for the code once in 30 days (D-36).
+-- Phase 18: the operator's own password, and a laptop that is asked for the code once in 10 days (D-36).
 -- The database stays the judge: a session without a code opens only for a laptop that gave one before.
 CREATE TABLE "operator_devices" (
     "id" UUID NOT NULL,
@@ -13,7 +13,7 @@ CREATE INDEX "operator_devices_operator_id_idx" ON "operator_devices"("operator_
 ALTER TABLE "operator_devices" ADD CONSTRAINT "operator_devices_operator_id_fkey" FOREIGN KEY ("operator_id") REFERENCES "operators"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 REVOKE ALL ON operator_devices FROM PUBLIC;
 
--- True for a session opened without a code. Such a session cannot make a laptop trusted, so 30 days stay 30 days.
+-- True for a session opened without a code. Such a session cannot make a laptop trusted, so 10 days stay 10 days.
 ALTER TABLE "operator_sessions" ADD COLUMN "without_code" BOOLEAN NOT NULL DEFAULT false;
 
 -- A new password or a new phone, from the page or from the command line: every laptop needs a code again.
@@ -45,7 +45,7 @@ AS $$
 DECLARE op uuid := admin_require(p_sid, p_hash);
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM operator_sessions WHERE id = p_sid AND NOT without_code AND created_at > now() - interval '1 minute') THEN RETURN false; END IF;
-  INSERT INTO operator_devices (id, operator_id, token_hash, expires_at) VALUES (p_dev, op, p_dev_hash, now() + interval '30 days');
+  INSERT INTO operator_devices (id, operator_id, token_hash, expires_at) VALUES (p_dev, op, p_dev_hash, now() + interval '10 days');
   INSERT INTO operator_actions (operator_id, action) VALUES (op, 'trust_laptop');
   RETURN true;
 END $$;

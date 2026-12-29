@@ -283,7 +283,7 @@ describe("who gets in", () => {
       const admt = await trust();
       const c = await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: op.password, trust: true } });
       assert.equal(c.statusCode, 200, c.body);
-      assert.equal(cookieOf(c, "admt"), undefined, "a sign-in without a code does not start 30 new days");
+      assert.equal(cookieOf(c, "admt"), undefined, "a sign-in without a code does not start 10 new days");
       assert.equal((await lastAction()).action, "sign_in");
       assert.deepEqual((await lastAction()).detail, { ended_other: 1, trusted_laptop: true });
       assert.equal((await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: "wrong" } })).statusCode, 401);
@@ -313,7 +313,7 @@ describe("who gets in", () => {
       assert.equal((await at(admt, "POST", "confirm", { password: op.password })).statusCode, 429, "wrong passwords here count like wrong sign-ins");
     });
 
-    it("trust ends after 30 days, on request, on a new password and on --reset", async () => {
+    it("trust ends after 10 days, on request, on a new password and on --reset", async () => {
       const refused = async (admt: string, why: string) => {
         assert.equal(await trusted(admt), false, why);
         assert.equal((await app.inject({ method: "POST", url: "/admin/api/login", cookies: { admt }, payload: { email, password: op.password } })).statusCode, 401, why);
@@ -321,9 +321,9 @@ describe("who gets in", () => {
       const old = await trust();
       const row = await ownerDb.operatorDevice.findFirstOrThrow({ where: { operator: { email }, revoked_at: null }, orderBy: { created_at: "desc" } });
       const days = (row.expires_at.getTime() - Date.now()) / 86_400_000;
-      assert.ok(days > 29.9 && days <= 30.01);
+      assert.ok(days > 9.9 && days <= 10.01);
       await ownerDb.operatorDevice.update({ where: { id: row.id }, data: { expires_at: new Date(Date.now() - 1000) } });
-      await refused(old, "30 days over");
+      await refused(old, "10 days over");
       const lost = await trust();
       assert.ok((await call("POST", "forget-laptops")).json().forgotten >= 1);
       await refused(lost, "asked everywhere");

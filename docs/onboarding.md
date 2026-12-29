@@ -51,7 +51,7 @@ Refused on purpose: an email that already owns another restaurant (owner login i
 
 ## The super admin page
 
-`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan, pauses a restaurant, and switches pickup orders and the table ring on or off. A change asks for a new code from your phone when the last one is older than 10 minutes. Switch on "This is my own laptop" when you sign in, and that browser needs the code only once every 30 days: sign-ins and changes there take just the password. **My login** changes your password and makes every laptop ask for a code again. Signing in on another browser signs the first one out. It has its own login, made from the command line by whoever holds the database address:
+`/admin/` lists every restaurant, resets a forgotten owner password or staff PIN, adds a restaurant, changes a plan, pauses a restaurant, and switches pickup orders and the table ring on or off. A change asks for a new code from your phone when the last one is older than 10 minutes. Switch on "This is my own laptop" when you sign in, and that browser needs the code only once every 10 days: sign-ins and changes there take just the password. **My login** changes your password and makes every laptop ask for a code again. Signing in on another browser signs the first one out. It has its own login, made from the command line by whoever holds the database address:
 
     npm run new-admin -- --email you@example.bt --live
     npm run new-admin -- --email you@example.bt --live --reset     # lost the password or the phone

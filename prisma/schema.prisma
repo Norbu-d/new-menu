@@ -702,7 +702,7 @@ model OperatorSession {
 }
 
 /// Append-only (a trigger refuses UPDATE and DELETE). detail never holds a password, PIN or hash.
-/// A laptop that gave a code and is not asked for one again for 30 days (D-36).
+/// A laptop that gave a code and is not asked for one again for 10 days (D-36).
 model OperatorDevice {
   id          String    @id @db.Uuid
   operator_id String    @db.Uuid

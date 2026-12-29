@@ -13,7 +13,7 @@ import { adminPasswordProblem } from "./password.js";
  * The platform operator's login (D-29). Nothing is shared with owner and staff logins: its own table,
  * its own cookie (only sent to /admin) and an opaque session, not a JWT, so an owner or staff token
  * means nothing here and this cookie means nothing there. Password AND authenticator code, except on a
- * laptop the operator marked as their own: after one code it needs only the password for 30 days (D-36).
+ * laptop the operator marked as their own: after one code it needs only the password for 10 days (D-36).
  * The code is checked, counted and used up inside the database (admin_use_code), which never gives its
  * secret to this app. A change also needs a code from the last 10 minutes, and a new sign-in ends the one
  * before it (D-34).
@@ -21,7 +21,7 @@ import { adminPasswordProblem } from "./password.js";
  */
 export const ADMIN_COOKIE = "adm";
 export const LAPTOP_COOKIE = "admt";
-const LAPTOP_SECONDS = 30 * 86400; // the database counts the same 30 days
+const LAPTOP_SECONDS = 10 * 86400; // the database counts the same 10 days
 const SESSION_SECONDS = 8 * 3600; // and 30 idle minutes, enforced by admin_require() in the database
 
 export type AdminContext = { sid: string; hash: string; email: string };
