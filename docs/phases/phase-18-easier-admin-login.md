@@ -1,6 +1,6 @@
 # Phase 18 - Easier super admin login
 
-**Status:** built on the local branch `easier-admin-login`, on top of what is live. Waits for Nidup's yes. Decision: D-36.
+**Status:** live since 29 December 2026, 8:23 pm (commit e0a11ad). Decision: D-36.
 
 ## Done
 - [x] Own password, 12 or more characters, on the page (My login) or when making or resetting the login. Easy guesses are refused.
@@ -19,4 +19,4 @@
 - The older command line tool still works with the new database: the trigger ends the trust.
 
 ## Remaining
-- [ ] Nidup's yes, a fresh backup with its restore test, then the push.
+- [ ] Nidup sets an own password and signs in once.
