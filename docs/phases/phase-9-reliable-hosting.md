@@ -25,8 +25,8 @@ depends on it.
 - [ ] The workflow only runs on a schedule from the repository's default branch, which is `main` (the old
       app). Copy the workflow and `ops/` there or change the default branch, then run it once by hand.
 - [ ] Restore that first real dump with `ops/restore-test.sh`; then monthly.
-- [ ] Nidup: move the Render service off the free plan. Not confirmed as bought yet.
-- [ ] Nidup: decide Neon's plan. Recommended: Launch, history window 7 days. Nidup expects 3 restaurants, maybe
+- [x] Render is on the paid plan (29 December 2026).
+- [x] Neon Launch is active (29 December 2026). Still to confirm: history window 7 days. Nidup expects 3 restaurants, maybe
       round the clock, about 200 orders a day: about 180 compute hours a month at the smallest size, roughly
       USD 20. The free plan stops at 100, and ordering and billing stop with it.
 - [ ] Look at Neon's usage every week in the first month. On Launch, set a maximum size so the bill has a limit.

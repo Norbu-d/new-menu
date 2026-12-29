@@ -11,13 +11,12 @@
 - Validation: zod. Money: `numeric(12,2)`. Times: `timestamptz`, day boundaries in `Asia/Thimphu`
 
 ## CURRENT STATE
-- **Active phase:** 9 and 10, both waiting for Nidup. Everything that can be built is built.
-- **Last completed:** phases 11 and 12, and the backup tools of phase 9 (28 December 2026), on the local branch `phases-9-to-12`. 191 tests green, every page opened and every new screen clicked through in a demo copy at computer and phone sizes. NOT pushed and NOT live. Live is still commit c408407.
-- **On this branch (`release-all`, local only):** everything for the next release in one place: phases 11 to 14 and the new look. 214 tests green, database update rehearsed. Pickup is off for every restaurant until the super admin turns it on. Steps, migrations and checks: `docs/release-2026-12-29.md`.
-- **NEXT ACTION:** go live, only after Nidup has bought the hosting and named a quiet time: follow `docs/release-2026-12-29.md`.
+- **Active phase:** 9 and 10. Everything that can be built is built and live.
+- **Last completed:** release of phases 9 to 14 and the new look, live since 29 December 2026, 6:41 pm (commit 3453621). Paid Render and Neon Launch. Backup and restore test passed first. Live data unchanged: 1 shop, 6 orders, 41 menu items.
+- **This branch** holds the live commit plus notes and a better restore test; those extras are not pushed. Pickup is off for every restaurant until the super admin turns it on. How the release went and how to go back: `docs/release-2026-12-29.md`.
+- **NEXT ACTION:** Nidup makes the super admin login, then `PUBLIC_BASE_URL` becomes https://menuqrbhutan.com in Render (restarts the app), then the 3 new shops are added and their QR codes printed, in that order.
 - **Blockers:**
-  - Go-ahead from Nidup for the release above.
-  - Phase 9: Nidup to buy paid Render and decide Neon's plan; Launch is recommended for 3 restaurants (29 December 2026, nothing confirmed as bought). Nidup also has to choose the off-site backup place, key and GitHub secrets.
+  - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.
   - Phase 10: a restaurant with a phone, a tablet and a printer. Sheet: `docs/pilot-checklist.md`.
   - Before a shop issues tax invoices: an accountant confirms GST on the service charge (D-18).
   - Dzongkha "MENU" label and item names need a native speaker.
