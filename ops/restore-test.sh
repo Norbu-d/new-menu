@@ -63,8 +63,8 @@ else
   PSQL=(docker exec -i "$NAME" psql -h 127.0.0.1 -U postgres -d restore -v ON_ERROR_STOP=1)
   RESTORE=(docker exec -i "$NAME" pg_restore -h 127.0.0.1 -U postgres -d restore)
 fi
-# Roles a dump may name. The last two exist on every Neon server and appear in its default privileges.
-for r in qrmenu_app neon_superuser cloud_admin; do "${PSQL[@]}" -qc "CREATE ROLE $r NOLOGIN" >/dev/null; done
+# Roles a dump may name. All but the first exist on a Neon server (neon_auth only with Neon Auth switched on).
+for r in qrmenu_app neondb_owner neon_auth neon_superuser cloud_admin; do "${PSQL[@]}" -qc "CREATE ROLE $r NOLOGIN" >/dev/null; done
 
 "${RESTORE[@]}" --no-owner --exit-on-error < "$WORK/db.dump"
 
