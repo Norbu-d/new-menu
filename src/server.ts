@@ -16,7 +16,7 @@ import { billingRoutes } from "./billing/session.js";
 import { ownerRoutes } from "./owner/index.js";
 import { adminRoutes } from "./admin/index.js";
 import { pickupRoutes } from "./pickup/index.js";
-import { siteRoutes } from "./site/index.js";
+import { registerSearchPrivacy, siteRoutes } from "./site/index.js";
 import { registerTierGate } from "./tiers/gate.js";
 import { randomUUID } from "node:crypto";
 import { config, isProd } from "./config.js";
@@ -52,6 +52,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   });
 
   registerTierGate(app); // before any route, so every full-tier-only route gets its gate
+  registerSearchPrivacy(app);
   if (opts.onRoute) app.addHook("onRoute", opts.onRoute);
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
