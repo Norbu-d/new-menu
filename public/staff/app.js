@@ -71,7 +71,7 @@
 
   // ---------- login / setup ----------
   function showPin(msg) {
-    stopLive(); S.token = null; drawnTab = ""; $("#paused").hidden = true; $("#tabs").hidden = true; $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
+    stopLive(); S.token = null; drawnTab = ""; $("#paused").hidden = true; $("#tabs").hidden = true; drawInstall(); $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
     var pin = "", dots = h("div", { cls: "dots", text: "" }), err = h("p", { cls: "err", text: msg || "" });
     function key(d) { return h("button", { type: "button", text: d, on: { click: function () { unlockAudio(); if (pin.length < 8) { pin += d; dots.textContent = "•".repeat(pin.length); } } } }); }
     var pad = h("div", { cls: "pad" });
@@ -118,7 +118,7 @@
   // ---------- live data ----------
   function setMode(m) { S.mode = m; $("#conn").className = "dot " + m; $("#conn").title = { live: "Live", poll: "Reconnecting (checking every 10 s)", off: "Offline" }[m]; $("#connl").textContent = { live: "Live", poll: "Reconnecting", off: "Offline" }[m]; }
   function stopLive() { if (S.es) { S.es.close(); S.es = null; } clearInterval(S.pollTimer); S.pollTimer = null; }
-  function startBoard() { $("#tabs").hidden = false; $("#logout").hidden = false; topHeight(); loadQueue().then(function () { connect(); flush(); }); }
+  function startBoard() { $("#tabs").hidden = false; drawInstall(); $("#logout").hidden = false; topHeight(); loadQueue().then(function () { connect(); flush(); }); }
 
   function connect() {
     stopLive();
@@ -673,9 +673,51 @@
     b.addEventListener("click", function () { S.tab = b.dataset.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); }); render(); alarm(); });
   });
   $("#logout").addEventListener("click", function () { req("POST", "/auth/logout").then(function () { showPin(); }); });
+
+  // Full screen hides the browser's bars and the phone's own. It must start from a tap, and Android's back
+  // button also leaves it. An iPhone cannot do this for a page, so there the button explains the Home Screen way.
+  var root = document.documentElement, full = $("#full"), installAsk = null;
+  var canFull = !!(document.fullscreenEnabled && root.requestFullscreen);
+  var installed = navigator.standalone === true || ["standalone", "fullscreen"].some(function (m) { return matchMedia("(display-mode: " + m + ")").matches; });
+  function drawFull() {
+    var on = !!document.fullscreenElement, label = on ? "Leave full screen" : "Full screen";
+    full.hidden = !canFull && installed;
+    full.classList.toggle("on", on); full.setAttribute("aria-label", label); full.querySelector("span").textContent = label;
+    topHeight();
+  }
+  full.addEventListener("click", function () {
+    if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    else if (canFull) root.requestFullscreen({ navigationUI: "hide" }).catch(function () { toast("This browser did not allow full screen."); });
+    else {
+      var d = h("dialog", { cls: "dlg" }, h("h3", { text: "Hide the browser's bars" }),
+        h("p", { text: "Tap the browser's Share button, choose Add to Home Screen, then open Orders from the Home Screen." }),
+        h("div", { cls: "dlg-acts" }, h("button", { type: "button", cls: "yes", text: "OK", on: { click: function () { d.remove(); } } })));
+      modal(d);
+    }
+  });
+  // Opening a receipt or another app ends full screen by itself; the next tap on the board brings it back. Leaving
+  // it on purpose keeps the board in view, so that is not undone. This runs after the tapped button's own
+  // work (a receipt tab needs the tap first) and never over an open question.
+  var again = false;
+  document.addEventListener("fullscreenchange", function () {
+    drawFull(); again = false;
+    if (!document.fullscreenElement) setTimeout(function () { again = document.hidden; }, 600);
+  });
+  document.addEventListener("click", function () {
+    if (!again || document.fullscreenElement || document.querySelector("dialog[open]")) return;
+    root.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+  });
+
+  // Chrome offers installing only over https. Kept to the PIN page, so nobody taps it while cooking.
+  function drawInstall() { $("#install").hidden = !installAsk || !$("#tabs").hidden; }
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installAsk = e; drawInstall(); });
+  window.addEventListener("appinstalled", function () { installAsk = null; drawInstall(); });
+  $("#install").addEventListener("click", function () { var ask = installAsk; installAsk = null; drawInstall(); if (ask) ask.prompt(); });
+
   // The lane jump bar on phones sticks just under the header, whatever height that wraps to.
   function topHeight() { document.documentElement.style.setProperty("--top", $("#top").offsetHeight + "px"); }
   window.addEventListener("resize", topHeight);
+  drawFull();
   setInterval(function () { if (S.tab === "orders") render(); }, 30000); // keep ages fresh
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/staff/sw.js", { scope: "/staff/" }).catch(function () {});
 

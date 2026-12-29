@@ -261,6 +261,14 @@ describe("staff PWA shell", () => {
     const sw = await app.inject({ method: "GET", url: "/staff/sw.js" });
     assert.match(sw.headers["content-type"] as string, /javascript/);
     const mf = await app.inject({ method: "GET", url: "/staff/manifest.webmanifest" });
-    assert.equal(JSON.parse(mf.body).scope, "/staff/");
+    const manifest = JSON.parse(mf.body);
+    assert.equal(manifest.scope, "/staff/");
+    // Android needs PNG icons to install the board as an app without the browser's bars.
+    assert.equal(manifest.display, "standalone");
+    for (const icon of [...manifest.icons.map((i: { src: string }) => i.src), "/staff/icon-apple.png"]) {
+      const png = await app.inject({ method: "GET", url: icon });
+      assert.equal(png.statusCode, 200, icon);
+      assert.equal(png.headers["content-type"], "image/png");
+    }
   });
 });

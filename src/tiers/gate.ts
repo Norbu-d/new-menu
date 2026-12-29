@@ -12,7 +12,7 @@ import { AppError } from "../lib/errors.js";
  */
 export const LITE_TIER_OK: RegExp[] = [
   /^\/(owner|staff)\/?$/, // UI shells: they explain the plan instead of erroring
-  /^\/(owner|staff)\/[\w-]+\.(html|js|css|svg|webmanifest)$/, // static shell files
+  /^\/(owner|staff)\/[\w-]+\.(html|js|css|svg|png|webmanifest)$/, // static shell files
   /^\/owner\/(menu|tables|shop|account)(\/|$)/, // account: every plan can change its password
   /^\/staff\/events$/, // needs a ticket, and tickets come only from a gated route
 ];
