@@ -17,7 +17,7 @@
 - **NEXT ACTION:** go live, only after Nidup has bought the hosting and named a quiet time: follow `docs/release-2026-12-29.md`.
 - **Blockers:**
   - Go-ahead from Nidup for the release above.
-  - Phase 9: Nidup chose paid Render, with Neon on its free plan to begin with (29 December 2026; purchase not confirmed). Watch Neon's monthly hours, see the phase file. Nidup also has to choose the off-site backup place, key and GitHub secrets.
+  - Phase 9: Nidup to buy paid Render and decide Neon's plan; Launch is recommended for 3 restaurants (29 December 2026, nothing confirmed as bought). Nidup also has to choose the off-site backup place, key and GitHub secrets.
   - Phase 10: a restaurant with a phone, a tablet and a printer. Sheet: `docs/pilot-checklist.md`.
   - Before a shop issues tax invoices: an accountant confirms GST on the service charge (D-18).
   - Dzongkha "MENU" label and item names need a native speaker.

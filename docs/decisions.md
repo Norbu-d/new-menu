@@ -225,8 +225,8 @@ Charts, extra settings and signing in as an owner are left out. One restaurant c
 **D-30 — Order of the next work: hosting and backups, pilot, super admin, counter sales.** Chose reliability
 first because real sales must not sit on free plans that sleep and keep only a few hours of history (D-28).
 For the pilot, paid Render + Neon is recommended over moving to a VPS now, because it is already running; D-02 still
-applies before shop 5. On 29 December 2026 Nidup chose paid
-Render with Neon on its free plan to begin with, and a server of their own later, with more clients.
+applies before shop 5. On 29 December 2026 Nidup chose to
+start on Render + Neon and move to a server of their own later, with more capital and clients.
 
 **D-31 — A counter sale is a normal bill on one hidden "Counter sale" table; stock counts are optional.**
 Chose a hidden table over bills without a table, because serials, frozen receipts, credit notes and the

@@ -26,11 +26,11 @@ depends on it.
       app). Copy the workflow and `ops/` there or change the default branch, then run it once by hand.
 - [ ] Restore that first real dump with `ops/restore-test.sh`; then monthly.
 - [ ] Nidup: move the Render service off the free plan. Not confirmed as bought yet.
-- [ ] Neon stays on the free plan for now (29 December 2026). Before real sales depend on it, get the nightly
-      backup running: the free plan can go back only 6 hours.
-- [ ] Look at Neon's usage every week. The free plan has 100 compute hours a month, about 13 hours a day at the
-      smallest size. When they run out the database stops, and so do ordering and billing. Move to the paid plan
-      once usage passes about 70, or before a second busy restaurant. Keep the maximum size at 0.25.
+- [ ] Nidup: decide Neon's plan. Recommended: Launch, history window 7 days. Nidup expects 3 restaurants, maybe
+      round the clock, about 200 orders a day: about 180 compute hours a month at the smallest size, roughly
+      USD 20. The free plan stops at 100, and ordering and billing stop with it.
+- [ ] Look at Neon's usage every week in the first month. On Launch, set a maximum size so the bill has a limit.
+- [ ] Get the nightly backup running before real sales depend on it, on either plan.
 - [ ] Turn off the UptimeRobot keep-awake check once the app no longer sleeps, or keep it only as a
       "site is down" alert.
 - [ ] Repeat the 20-order rush on the paid setup, in a demo shop, never in a client's shop.
