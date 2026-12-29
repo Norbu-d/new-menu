@@ -13,9 +13,9 @@
 ## CURRENT STATE
 - **Active phase:** 9 and 10. Everything that can be built is built and live.
 - **Last completed:** release of phases 9 to 14 and the new look, live since 29 December 2026, 6:41 pm (commit 3453621). Paid Render and Neon Launch. Backup and restore test passed first. Live data unchanged: 1 shop, 6 orders, 41 menu items.
-- **This branch** holds the live commit plus notes and a better restore test; those extras are not pushed. Pickup is off for every restaurant until the super admin turns it on. How the release went and how to go back: `docs/release-2026-12-29.md`.
-- **Second update (branch `second-update`):** logo and Google search (phase 17), full screen for staff (16), order-ready notification (15, one new table). 227 tests pass and every page was opened. Real phones are not tried yet.
-- **NEXT ACTION:** Nidup makes the super admin login, then `PUBLIC_BASE_URL` becomes https://menuqrbhutan.com in Render (restarts the app), then the 3 new shops are added and their QR codes printed, in that order.
+- Pickup is off for every restaurant until the super admin turns it on. How the release went and how to go back: `docs/release-2026-12-29.md`.
+- **Second update, live since 29 December 2026, 7:12 pm (commit 9591999):** logo and Google search (phase 17), full screen for staff (16), order-ready notification (15). `PUBLIC_BASE_URL` is https://menuqrbhutan.com. Real phones are not tried yet.
+- **NEXT ACTION:** Nidup signs in as super admin (login made, not used yet), then adds the 3 new shops and prints their QR codes.
 - **Blockers:**
   - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.
   - Phase 10: a restaurant with a phone, a tablet and a printer. Sheet: `docs/pilot-checklist.md`.
