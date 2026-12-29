@@ -25,9 +25,12 @@ depends on it.
 - [ ] The workflow only runs on a schedule from the repository's default branch, which is `main` (the old
       app). Copy the workflow and `ops/` there or change the default branch, then run it once by hand.
 - [ ] Restore that first real dump with `ops/restore-test.sh`; then monthly.
-- [ ] Nidup (planned for 29 December 2026): move the Render service off the free plan. Change `plan` in
-      `render.yaml` to match, or the next blueprint sync may put it back.
-- [ ] Nidup: move Neon to a paid plan and set its restore window to 7 days.
+- [ ] Nidup: move the Render service off the free plan. Not confirmed as bought yet.
+- [ ] Neon stays on the free plan for now (29 December 2026). Before real sales depend on it, get the nightly
+      backup running: the free plan can go back only 6 hours.
+- [ ] Look at Neon's usage every week. The free plan has 100 compute hours a month, about 13 hours a day at the
+      smallest size. When they run out the database stops, and so do ordering and billing. Move to the paid plan
+      once usage passes about 70, or before a second busy restaurant. Keep the maximum size at 0.25.
 - [ ] Turn off the UptimeRobot keep-awake check once the app no longer sleeps, or keep it only as a
       "site is down" alert.
 - [ ] Repeat the 20-order rush on the paid setup, in a demo shop, never in a client's shop.
@@ -36,7 +39,8 @@ depends on it.
 
 ## Prices to budget (checked 27 December 2026, check again before paying)
 - Render Starter: about USD 7 a month, does not sleep. https://render.com/pricing
-- Neon Launch: pay for use, restore window up to 7 days; the free plan keeps 6 hours.
+- Neon Launch: pay for use, restore window up to 7 days; the free plan keeps 6 hours
+  and one snapshot (checked 29 December 2026).
   https://neon.com/docs/introduction/plans
 
 ## Gotchas
