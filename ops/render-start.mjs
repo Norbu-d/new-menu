@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { directUrl } from "./direct-url.mjs";
 
 const owner = process.env.DIRECT_DATABASE_URL;
 const pw = process.env.APP_DB_PASSWORD;
@@ -23,7 +24,13 @@ if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = u.toString();
 }
 
-const db = new PrismaClient({ datasourceUrl: owner });
+// The app keeps the address it was given: a pooled one is fine there, every setting lives inside a transaction.
+// Everything below runs as the owner, and Neon wants migrations on the direct address.
+const direct = directUrl(owner);
+if (direct !== owner) console.log("render-start: migrations use Neon's direct address");
+process.env.DIRECT_DATABASE_URL = direct;
+
+const db = new PrismaClient({ datasourceUrl: direct });
 try {
   const [r] = await db.$queryRaw`SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user`;
   if (!r || !(r.rolsuper || r.rolbypassrls) || !(r.rolsuper || r.rolcreaterole)) {
