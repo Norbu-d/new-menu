@@ -77,9 +77,9 @@ export async function notifyReady(shopId: string, orderId: string, log: FastifyB
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       // Read again before the second try: the order may be finished by then, and its phone forgotten.
-      const row = await withTenant(shopId, (tx) => tx.orderPush.findUnique({ where: { order_id: orderId }, include: { order: { select: { public_id: true, session: { select: { is_pickup: true } } } } } }));
+      const row = await withTenant(shopId, (tx) => tx.orderPush.findUnique({ where: { order_id: orderId }, include: { order: { select: { public_id: true, shop: { select: { name: true } }, session: { select: { is_pickup: true } } } } } }));
       if (!row) return;
-      const status = await send(row, { u: `${row.order.session.is_pickup ? "/p/o/" : "/order/"}${row.order.public_id}` }).catch(() => 0);
+      const status = await send(row, { u: `${row.order.session.is_pickup ? "/p/o/" : "/order/"}${row.order.public_id}`, s: row.order.shop.name }).catch(() => 0);
       if (status >= 200 && status < 300) return log.info({ shop_id: shopId, order_id: orderId, attempt }, "ready notification sent");
       log.warn({ shop_id: shopId, order_id: orderId, status, attempt }, "ready notification not accepted");
       if (status === 404 || status === 410) {
@@ -99,17 +99,19 @@ export const PUSH_CARD = `<section class="card rg" id="nt" hidden><p><b id="nt-h
 
 /**
  * Asks once per order, and only after a tap on our own button does the phone ask too: Chrome hides
- * questions that pop up by themselves. iPhones allow this only for a site on the Home Screen, so there we
- * only say what works. A phone that already said yes is signed up without asking again.
+ * questions that pop up by themselves. The ring button counts as that tap too, because guests overlooked a
+ * second question. iPhones allow this only for a site on the Home Screen: there the same question works,
+ * and in an ordinary iPhone tab we say how to get it. A phone that already said yes is not asked again.
  */
 export const PUSH_SCRIPT = `(function(){var main=document.querySelector('main'),me=location.pathname,K='nt-no:'+me,
 ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
-can=!ios&&window.isSecureContext&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,st=can&&Notification.permission==='default'?'ask':'';
+can=window.isSecureContext&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,st=can?{'default':'ask',denied:'off'}[Notification.permission]||'':'';
 function $(i){return document.getElementById(i)}
-try{if(st&&sessionStorage.getItem(K))st=''}catch(e){}
-function ui(){var c=$('nt');if(!c)return;var m={ask:['Get a notification when it is ready?','Then you can use other apps while you wait.'],
- wait:['Tap Allow','Your phone asks if we may send notifications.'],join:['One moment','Setting up your notification.'],on:['We will notify you','You can use other apps. Keep your sound on.'],
- no:['No notification','That is fine. Keep this page open to hear the ring.'],bad:['Notifications do not work here','Keep this page open to hear the ring.']}[st]||(ios?['Keep this page open','An iPhone rings only while this page is on the screen.']:null);
+try{if(st==='ask'&&sessionStorage.getItem(K))st=''}catch(e){}
+function ui(){var c=$('nt');if(!c)return;var m={ask:['Get a notification when it is ready?','It shows the restaurant name, also while you use other apps.'],
+ wait:['Tap Allow','Your phone asks if we may send notifications.'],join:['One moment','Setting up your notification. Stay on this page until it is done.'],on:['We will notify you','You can use other apps. Keep your sound on.'],
+ off:['Notifications are off','Your phone blocks them for this site. To allow them, tap the sign left of the web address, then Permissions, then Notifications. Or keep this page open to hear the ring.'],
+ no:['No notification','That is fine. Keep this page open to hear the ring.'],bad:['Notifications do not work here','Keep this page open to hear the ring.']}[st]||(can?null:ios?['Keep this page on your screen','An iPhone cannot ring from here while you use another app. For a notification: tap Share, then Add to Home Screen, and open your order from the new icon.']:/Android/.test(navigator.userAgent)?['Keep this page open','To get a notification when it is ready, open this page in Chrome.']:null);
  c.hidden=!m;if(!m)return;[['nt-h',m[0]],['nt-t',m[1]]].forEach(function(a){if($(a[0]).textContent!==a[1])$(a[0]).textContent=a[1]});$('nt-y').parentNode.hidden=st!=='ask'}
 function set(s){st=s;ui()}
 function key(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})}
@@ -117,8 +119,12 @@ function active(r){return new Promise(function(ok,no){var w=r.installing||r.wait
 function join(){set('join');return navigator.serviceWorker.register('/ring-sw.js',{scope:'/ring/'}).then(active).then(function(r){var o={userVisibleOnly:true,applicationServerKey:key('${vapid.pub}')};
   return r.pushManager.subscribe(o).catch(function(){return r.pushManager.getSubscription().then(function(s){if(!s)throw 0;return s.unsubscribe()}).then(function(){return r.pushManager.subscribe(o)})})})
  .then(function(s){return fetch(me+'/notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(s)})}).then(function(r){if(!r.ok)throw 0;set('on')}).catch(function(){set('bad')})}
-document.addEventListener('click',function(e){if(e.target.closest('#nt-n')){try{sessionStorage.setItem(K,'1')}catch(x){}set('no')}
- else if(e.target.closest('#nt-y')){set('wait');Notification.requestPermission().then(function(p){if(p==='granted')return join();set('no')},function(){set('bad')})}});
+function ask(){set('wait');Notification.requestPermission().then(function(p){if(p==='granted')return join();set(p==='denied'?'off':'ask')},function(){set('bad')})}
+/* Seen before the ring's own listener, while the button still says what the guest tapped. */
+document.addEventListener('click',function(e){var b=e.target.closest('#rg-b');if(b&&st==='ask'&&b.textContent!=='Yes')return ask();if(e.target.closest('#nt-n')){try{sessionStorage.setItem(K,'1')}catch(x){}set('no')}
+ else if(e.target.closest('#nt-y'))ask()},true);
+/* Allowed in the phone's settings meanwhile. */
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&st==='off'&&Notification.permission==='granted'&&$('nt'))join()});
 /* Back on this page, or the order is finished: the notification has done its work. */
 function clear(){if(!can||document.hidden)return;navigator.serviceWorker.getRegistration('/ring/').then(function(r){return r&&r.getNotifications({tag:me})}).then(function(l){(l||[]).forEach(function(n){n.close()})}).catch(function(){})}
 document.addEventListener('visibilitychange',clear);new MutationObserver(function(){ui();clear()}).observe(main,{childList:true});

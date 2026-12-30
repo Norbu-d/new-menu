@@ -261,6 +261,8 @@ Chose a signing key made from JWT_SECRET over a new Render variable; changing th
 sign up again. The phone's address is kept only while its order is open, and a database trigger deletes it.
 The message holds no name and no order number. Asked only after a tap on our own button. iPhones allow this
 only for a site on the Home Screen, so there the page says to stay open (accepted by Nidup, 28 December 2026).
+Since 30 December 2026 the message also holds the restaurant's name, so guests know who is calling, and an
+iPhone page explains the Home Screen way.
 
 **D-36 - The operator may choose their password, and their own laptop asks for the code once in 10 days.**
 Nidup found the made-up password and a code at every sign-in too much, and chose this on 29 December 2026: first every 30 days, then every 10.

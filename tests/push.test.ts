@@ -87,6 +87,7 @@ const handset = (host = "fcm.googleapis.com") => {
   const e = createECDH("prime256v1"); e.generateKeys(); const auth = randomBytes(16);
   return { secret: e.getPrivateKey(), auth, sub: { endpoint: `https://${host}/fcm/send/${randomUUID()}`, expirationTime: null, keys: { p256dh: e.getPublicKey().toString("base64url"), auth: auth.toString("base64url") } } };
 };
+const shopName = async () => (await ownerDb.shop.findUniqueOrThrow({ where: { id: S.shopId } })).name;
 type H = ReturnType<typeof handset>;
 const allow = (path: string, h: H, headers: Record<string, string> = {}) => app.inject({ method: "POST", url: `${path}/notify`, headers, payload: h.sub });
 const saved = (id: string) => ownerDb.orderPush.count({ where: { order_id: id } });
@@ -134,7 +135,7 @@ describe("order ready notification", () => {
     assert.equal(sent.length, 1); // Ready tapped twice notifies once
     const { url, init } = sent[0]!, hd = init.headers as Record<string, string>;
     assert.equal(url, h.sub.endpoint);
-    assert.equal(decrypt(Buffer.from(init.body as Uint8Array), h.secret, h.auth), JSON.stringify({ u: path }));
+    assert.equal(decrypt(Buffer.from(init.body as Uint8Array), h.secret, h.auth), JSON.stringify({ u: path, s: await shopName() }));
     const [, jwt, k] = /^vapid t=([^,]+), k=(.+)$/.exec(hd.authorization!)!, [a, b, sig] = jwt!.split(".");
     const pub = un(k!), key = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: pub.subarray(1, 33).toString("base64url"), y: pub.subarray(33).toString("base64url") } });
     assert.ok(verify("sha256", Buffer.from(`${a}.${b}`), { key, dsaEncoding: "ieee-p1363" }, un(sig!)));
@@ -204,7 +205,7 @@ describe("order ready notification", () => {
     const h = handset();
     assert.equal((await allow(`/order/${s.json().public_id}`, h)).statusCode, 200);
     await move(sid, "pending", "preparing"); await ready(sid); await until(1);
-    assert.equal(decrypt(Buffer.from(sent[0]!.init.body as Uint8Array), h.secret, h.auth), JSON.stringify({ u: `/order/${s.json().public_id}` }));
+    assert.equal(decrypt(Buffer.from(sent[0]!.init.body as Uint8Array), h.secret, h.auth), JSON.stringify({ u: `/order/${s.json().public_id}`, s: await shopName() }));
     assert.equal((await move(sid, "preparing", "served")).statusCode, 200);
     assert.equal(await saved(sid), 0);
     await operator({ ring_tables: false });

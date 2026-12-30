@@ -1,6 +1,6 @@
 # Phase 15 - Notification when the order is ready
 
-**Status:** BUILT on the local branch `order-ready-notification`, on top of `release-all`. Not part of the release.
+**Status:** first version live since 29 December 2026. Second version BUILT on local branch `ring-after-reopen`, not live.
 **Goal:** a guest who is in another app still learns that the food is ready. Decision: D-35.
 
 ## Done
@@ -10,6 +10,14 @@
 - [x] Tables get the same where the ring is on. A shop with neither feature has nothing of it on its pages.
 - [x] iPhone: only a short message to keep the page open. Browsers without support show nothing.
 - [x] The phone's address is deleted when the order is paid, collected, served or cancelled.
+
+## Second version (30 December 2026, after Nidup tried it)
+- [x] Closed the tab and scanned again: the phone still knows its waiting order for 12 hours and goes back to it when called.
+- [x] A reopened page may not make sound until one tap (browser rule). The green screen now says so; any tap starts the ring.
+- [x] One tap on "Turn on the ring" also asks for the notification. The separate question was easy to miss.
+- [x] The notification says "<restaurant>: your order is ready".
+- [x] Says what to do when notifications are blocked, or the page is open inside another app instead of Chrome.
+- [x] iPhone: the same notification works after Share, Add to Home Screen. An ordinary iPhone tab cannot have it (Apple's rule).
 
 ## Files
 - `src/pickup/push.ts` -> key, encryption, sending, the card and its script.
@@ -22,9 +30,10 @@
   order page closed. A second call replaces the first notification.
 
 ## Remaining
-- [ ] Nidup tries it on a real Android phone. Never tried on one yet.
+- [ ] Nidup tries the second version on a real Android phone and a real iPhone (also from the Home Screen icon).
 
 ## Gotchas
+- Testing on this computer: Windows notifications for Chrome are off, so nothing shows although it arrives.
 - Needs https. For a test over Wi-Fi, Chrome on the phone needs the flag "Insecure origins treated as secure".
 - Battery saving, Do Not Disturb or a blocked permission can delay or hide a notification. The counter screen
   stays the backup.

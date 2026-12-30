@@ -31,7 +31,7 @@ export function sendPage(
 ): FastifyReply {
   const refresh = p.refreshSeconds ? `<noscript><meta http-equiv="refresh" content="${p.refreshSeconds}"></noscript>` : "";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#FFFFFF">${refresh}
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#FFFFFF">${p.worker ? HOME_SCREEN : ""}${refresh}
 <title>${esc(p.title)}</title><style>${BASE_CSS}${p.css}</style></head><body>${p.body}</body></html>`;
   return reply
     .status(p.status ?? 200)
@@ -46,6 +46,9 @@ export function sendPage(
     )
     .send(html);
 }
+
+/** iPhones allow notifications only for a page opened as an app from the Home Screen (iOS 16.4 and later). */
+const HOME_SCREEN = `<meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="/ring/icon.png">`;
 
 const BASE_CSS = `:root{--red:#E5252A;--red-d:#C41C21;--red-soft:#FDECEC;--ink:#141417;--ink2:#3A3A42;--muted:#6B6B75;--line:#EDEDF0;--soft:#F5F5F7;--leaf:#16A34A;--ease:cubic-bezier(.2,.8,.2,1);
 --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--display:"Segoe UI Variable Display","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;color-scheme:light}

@@ -43,9 +43,9 @@ async function savePhone(req: FastifyRequest) {
 const WORKER = `self.addEventListener('install',function(){self.skipWaiting()});
 function pages(){return self.clients.matchAll({type:'window',includeUncontrolled:true})}
 function path(c){return new URL(c.url).pathname}
-self.addEventListener('push',function(e){var u='';try{u=e.data.json().u}catch(x){}if(!/^\\/(p\\/o|order)\\/[\\w-]+$/.test(u))return;
+self.addEventListener('push',function(e){var u='',s='';try{var d=e.data.json();u=d.u;s=d.s}catch(x){}if(!/^\\/(p\\/o|order)\\/[\\w-]+$/.test(u))return;
  e.waitUntil(pages().then(function(cs){if(cs.some(function(c){return c.visibilityState==='visible'&&path(c)===u}))return;
-  return self.registration.showNotification('Your order is ready',{body:'Come and pick it up at the counter.',tag:u,renotify:true,requireInteraction:true,vibrate:[400,150,400,150,600],icon:'/ring/icon.png',badge:'/ring/badge.png',data:u})}))});
+  return self.registration.showNotification(s?s+': your order is ready':'Your order is ready',{body:'Come and pick it up at the counter. Tap to open your order.',tag:u,renotify:true,requireInteraction:true,vibrate:[400,150,400,150,600],icon:'/ring/icon.png',badge:'/ring/badge.png',data:u})}))});
 self.addEventListener('notificationclick',function(e){var u=e.notification.data;e.notification.close();
  e.waitUntil(pages().then(function(cs){var c=cs.filter(function(c){return path(c)===u})[0];return c?c.focus():self.clients.openWindow(u)}))});`;
 
