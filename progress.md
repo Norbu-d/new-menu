@@ -16,7 +16,7 @@
 - Pickup is off for every restaurant until the super admin turns it on. How the release went and how to go back: `docs/release-2026-12-29.md`.
 - **Second update, live since 29 December 2026, 7:12 pm (commit 9591999):** logo and Google search (phase 17), full screen for staff (16), order-ready notification (15). `PUBLIC_BASE_URL` is https://menuqrbhutan.com. Real phones are not tried yet.
 - **Third update, live since 29 December 2026, 8:23 pm (commit e0a11ad):** phase 18, the operator's own password and a code once in 10 days on their own laptop. Backup and restore test passed first, live data unchanged.
-- **Not live yet:** phase 19, two groups at one table (branch `new-guests-new-bill`). Built and tested here, waits for Nidup's yes. Has one migration: back up the live database first.
+- **Fourth update, live since 30 December 2026, 5:52 pm (commit 23476d8):** phase 19, two groups at one table get two bills. Backup and restore test passed first, live data unchanged. Not tried on real phones yet.
 - **NEXT ACTION:** Nidup sets an own admin password with the reset command and signs in (no sign-in yet), then adds the 3 new shops and prints their QR codes.
 - **Blockers:**
   - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.
@@ -48,7 +48,7 @@
 | 13 | Pickup orders (no waiter) | BUILT on `release-all`, not live | `docs/phases/phase-13-pickup.md` | `src/pickup/*`, `public/staff/pickup.js` |
 | 14 | Admin switches and stronger login | BUILT on `release-all`, not live | `docs/phases/phase-14-admin-security.md` | `src/admin/*`, `public/admin/*` |
 | 15 | "Order ready" notification | BUILT on `order-ready-notification`, not live | `docs/phases/phase-15-ready-notification.md` | `src/pickup/push.ts`, `src/pickup/push-routes.ts` |
-| 19 | Two groups at one table, two bills | BUILT on `new-guests-new-bill`, not live | `docs/phases/phase-19-two-bills.md` | `src/orders/tableBill.ts`, `src/billing/split.ts` |
+| 19 | Two groups at one table, two bills | LIVE since 30 December 2026 | `docs/phases/phase-19-two-bills.md` | `src/orders/tableBill.ts`, `src/billing/split.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

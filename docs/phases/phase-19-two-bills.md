@@ -1,6 +1,6 @@
 # Phase 19 - Two groups at one table, two bills
 
-**Status:** built and tested on branch `new-guests-new-bill`, NOT live. Needs Nidup's yes. Decision: D-37.
+**Status:** live since 30 December 2026, 5:52 pm (commit 23476d8). Decision: D-37.
 
 ## Done
 - [x] "Guests left the table" on a bill: it goes to "Waiting to pay" and the next order opens a new bill. "Still at the table" takes it back.
@@ -22,4 +22,4 @@
 - Going back to the older app version is safe only when no table has two open bills.
 
 ## Remaining
-- [ ] Release: backup, migration, push of the branch to `rebuild-qr-ordering`.
+- [ ] Try it once with two real phones and the staff tablet, in a test restaurant.
