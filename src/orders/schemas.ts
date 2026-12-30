@@ -3,6 +3,8 @@ import { z } from "zod";
 export const CreateOrderBody = z.object({
   /** Idempotency key generated once per cart in the browser. */
   client_ref: z.string().uuid(),
+  /** The guest's answer when the table already has an unpaid bill (tableBill.ts). */
+  party: z.enum(["join", "own", "new"]).optional(),
   items: z
     .array(
       z.object({

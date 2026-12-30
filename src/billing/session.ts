@@ -14,7 +14,8 @@ import { CloseBody, CreditNoteBody, SessionParams, VoidBody } from "./schemas.js
  * Settlement (D-04: separate from fulfillment). A session is billed from its SERVED lines.
  * Closing = compute totals + (if GST-registered) take the next gapless serial + mark paid, all in ONE
  * transaction (D-11). The issued document is frozen in bill_snapshot; reprints render that snapshot.
- * After close, the table's next order opens a fresh session (orders/create.ts joins only `open`).
+ * After close, the table's next order opens a fresh session (orders/tableBill.ts joins only `open`).
+ * A bill set aside for new guests (D-37) is still `open` and is paid here like any other.
  */
 const lockSession = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM table_sessions WHERE id = ${id}::uuid FOR UPDATE`;
 

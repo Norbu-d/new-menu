@@ -38,7 +38,7 @@ export async function buildSnapshot(shopId: string) {
       orderBy: { opened_at: "asc" },
       include: {
         table: { select: { label: true } },
-        orders: { select: { status: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
+        orders: { orderBy: { created_at: "asc" }, select: { id: true, short_code: true, status: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
       },
     });
     const sessions = open.map((s) => {
@@ -48,6 +48,13 @@ export async function buildSnapshot(shopId: string) {
       return {
         id: s.id,
         table: s.table.label,
+        table_id: s.table_id,
+        /** The next guests have, or will get, their own bill (D-37). */
+        set_aside: !!s.set_aside_at,
+        order_list: live.map((o) => ({
+          id: o.id, short_code: o.short_code, status: o.status,
+          text: o.items.filter((i) => i.qty > 0).map((i) => `${i.qty} ${i.name_snapshot}`).join(", "),
+        })),
         opened_at: s.opened_at.toISOString(),
         orders: live.length,
         in_kitchen: live.filter((o) => o.status === "pending" || o.status === "preparing").length,
@@ -67,6 +74,7 @@ export async function buildSnapshot(shopId: string) {
       orders: orders.map((o) => ({
         id: o.id,
         short_code: o.short_code,
+        session_id: o.session_id,
         table: o.table.label,
         status: o.status,
         created_at: o.created_at.toISOString(),

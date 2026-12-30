@@ -175,6 +175,7 @@ main > .card{max-width:520px;margin:5vh auto}
 .bills .age{color:var(--ink2);margin-left:auto}
 .bills .card.ready::before{background:var(--done)}.bills .card:not(.ready)::before{background:var(--prep)}
 .state{margin:0 0 8px;padding:6px 10px;border-radius:10px;font-weight:650;font-size:.88rem}
+.state.late{background:#FDECEC;color:#9B1C1F}.waits{grid-column:1/-1;margin:10px 4px 0;font:italic 900 1.2rem var(--display)}dialog .mv{margin:0 0 16px}dialog .pick{height:auto;padding:12px 18px;white-space:normal}
 .state.wait{background:#FFF3E3;color:var(--prep-ink)}.state.ok{background:#ECF7EF;color:var(--done-ink)}
 .bills .acts button:disabled{background:var(--soft);color:var(--muted);box-shadow:none;opacity:.75}
 .bills .acts button{white-space:nowrap;font-size:.92rem;padding:0 8px}

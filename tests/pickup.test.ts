@@ -37,7 +37,7 @@ const settings = (b: object) => call("PATCH", "/owner/pickup", owner, b);
 const operator = (data: { enabled?: boolean; ring_tables?: boolean }) => ownerDb.pickupSettings.update({ where: { shop_id: S.shopId }, data });
 const tableOrder = async (slug: string, token: string, item_id: string) => {
   const cid = cookieOf(await app.inject({ method: "GET", url: `/m/${slug}/t/${token}` }), "cid");
-  return app.inject({ method: "POST", url: `/m/${slug}/t/${token}/orders`, cookies: { cid }, payload: { client_ref: randomUUID(), items: [{ item_id, qty: 1 }] } });
+  return app.inject({ method: "POST", url: `/m/${slug}/t/${token}/orders`, cookies: { cid }, payload: { client_ref: randomUUID(), items: [{ item_id, qty: 1 }], party: "join" } });
 };
 const board = async () => (await call("GET", "/staff/snapshot", worker)).json();
 const move = (id: string, from: string, to: string) => call("POST", `/staff/orders/${id}/transition`, worker, { action_id: randomUUID(), from, to, ...(to === "cancelled" ? { reason: "test cancel" } : {}) });

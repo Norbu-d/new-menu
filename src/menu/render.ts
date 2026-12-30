@@ -177,7 +177,7 @@ export const MENU_CSS = `
 #lines input{width:100%;margin-top:8px;padding:11px 14px;border:1px solid transparent;border-radius:12px;font:inherit;font-size:.9rem;background:var(--soft);outline:none;transition:border-color .2s,background .2s}
 #lines input:focus{border-color:var(--red);background:#fff}
 .stot{display:flex;justify-content:space-between;font:italic 900 1.2rem var(--display);padding:12px 0 6px}
-#err{color:var(--red);font-weight:600;margin:0 0 8px}#err:empty{display:none}#send{width:100%;padding:16px;font-size:1.05rem}
+#err{color:var(--red);font-weight:600;margin:0 0 8px}#err:empty{display:none}#send[hidden]{display:none}.ask{border-top:1px solid var(--line);padding-top:12px}.ask b{font:800 1.1rem var(--display);outline:none}.ask p{margin:4px 0 12px;color:var(--ink2)}.ask .btn{width:100%;padding:15px;margin:0 0 8px}#send{width:100%;padding:16px;font-size:1.05rem}
 body.lock{overflow:hidden}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}

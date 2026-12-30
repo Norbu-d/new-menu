@@ -120,7 +120,7 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
         WHERE shop_id = ${shop_id}::uuid AND status = 'paid' AND paid_at >= ${r.start} AND paid_at < ${r.end}
         GROUP BY ((paid_at AT TIME ZONE 'Asia/Thimphu') - make_interval(mins => ${shop.business_day_cutoff}::int))::date`;
       const voids = await tx.tableSession.findMany({
-        where: { status: "void", is_pickup: false, closed_at: { gte: r.start, lt: r.end } },
+        where: { status: "void", is_pickup: false, orders: { some: {} }, closed_at: { gte: r.start, lt: r.end } },
         select: { closed_at: true },
       });
       const nearClose = (t: Date) => lastPaid.some((l) => t <= l.last && l.last.getTime() - t.getTime() <= NEAR_CLOSE_MS);

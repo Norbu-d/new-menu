@@ -153,6 +153,11 @@
         if (was[o.id] && o.status === "cancelled" && !mine && !(P && P.did[o.id])) toast("Order #" + o.short_code + " for " + (o.pickup ? o.name : "table " + o.table) + " was cancelled. Do not make it.", 10000);
       });
     }
+    // A guest's phone said "new guest": the earlier bill is still to be paid, and its guests may be leaving.
+    if (S.snap) s.sessions.forEach(function (b) {
+      var old = S.snap.sessions.filter(function (x) { return x.id === b.id; })[0];
+      if (b.set_aside && old && !old.set_aside && !splitting && currentBill(s, b)) toast("New guests at table " + b.table + ". The earlier bill of " + money(b.total_so_far) + " is not paid yet.", 10000);
+    });
     // A snapshot read just before this tablet's last tap was saved does not know about it yet. Keep the
     // tap, or the ticket jumps back to its old lane for a moment and gets tapped twice.
     var asOf = Date.parse(s.server_time);
@@ -251,10 +256,10 @@
     var pending = [], cooking = [], ready = [], done = [], pick = !!S.snap.pickup;
     allOrders(S.snap).forEach(function (o) { var st = effective(o).status; (st === "pending" ? pending : st === "preparing" ? (pick && P.readyAt(o) ? ready : cooking) : done).push(o); });
     done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
-    // Tickets per table, so the cook knows to send them out together.
+    // Tickets per bill (two groups can share a table), so the cook knows to send them out together.
     var perTable = {};
     pending.concat(cooking).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); })
-      .forEach(function (o) { if (!o.pickup) (perTable[o.table] = perTable[o.table] || []).push(o.id); });
+      .forEach(function (o) { if (!o.pickup) (perTable[o.session_id] = perTable[o.session_id] || []).push(o.id); });
     var ctx = { perTable: perTable };
     if (!board || !app.contains(board.el) || board.pick !== pick) {
       board = { fresh: lane("New", "new"), cook: lane("Cooking", "cook"), ready: pick ? lane("Ready to collect", "ready", "Ready") : null, done: lane(pick ? "Done" : "Served", "done"), pick: pick, strip: null, stripSig: "" };
@@ -316,7 +321,7 @@
     place(l.body, nodes.length ? nodes : [l.none]);
   }
   function ticket(o, ctx) {
-    var e = effective(o), mine = o.pickup ? [] : ctx.perTable[o.table] || [];
+    var e = effective(o), mine = o.pickup ? [] : ctx.perTable[o.session_id] || [];
     // A ticket also changes when the guest is called, while a pickup step is being sent, and when the ring is switched.
     var call = S.snap.pickup ? [P.readyAt(o), P.isBusy(o), S.snap.pickup.ring_tables] : 0;
     var el = reuse("t" + o.id, o, JSON.stringify([o, e, call]), function () { return o.pickup ? P.card(o) : card(o); });
@@ -411,6 +416,8 @@
   function askReason(o) {
     var d = h("dialog");
     function shut() { d.close(); d.remove(); }
+    var bill = S.snap.sessions.filter(function (s) { return s.id === o.session_id; })[0];
+    if (bill && !effective(o).queued) d.appendChild(h("button", { type: "button", cls: "mv", text: "Wrong bill? Move to new bill", on: { click: function () { shut(); moveOrder(bill, o.id); } } }));
     d.appendChild(h("h3", { text: "Cancel the whole order #" + o.short_code + "?" }));
     d.appendChild(h("p", { cls: "muted", text: "Table " + o.table + ". To take off only one dish, keep the order and tap that dish on the ticket. The owner sees every cancellation and its reason." }));
     reasons(d, ["Customer changed their mind", "Item out of stock", "Duplicate order"], "Cancel with this reason", function (r) { shut(); act(o, "cancelled", r); });
@@ -494,7 +501,7 @@
   // `take` is what to do once paid: close a table's bill, or record a counter sale.
   function payBill(s, method, take) {
     var how = { cash: "cash", other: "another method" }[method];
-    ask((s.counter ? "Guest" : "Table " + s.table) + " paid " + money(s.total_so_far) + "?", "Paid by " + how + ". This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
+    ask((s.counter ? "Guest" : "Table " + s.table + (s.set_aside ? ", earlier guests," : "")) + " paid " + money(s.total_so_far) + "?", "Paid by " + how + ". This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt, and it cannot be undone here.", "Yes, paid", function () {
       take({ payment_method: method });
     });
   }
@@ -502,7 +509,7 @@
   function payOnline(s, take) {
     var d = h("dialog", { cls: "apps" });
     function shut() { d.close(); d.remove(); }
-    d.appendChild(h("h3", { text: (s.counter ? "Guest" : "Table " + s.table) + " paid " + money(s.total_so_far) + " online" }));
+    d.appendChild(h("h3", { text: (s.counter ? "Guest" : "Table " + s.table + (s.set_aside ? ", earlier guests," : "")) + " paid " + money(s.total_so_far) + " online" }));
     d.appendChild(h("p", { cls: "muted", text: "Check the payment on the customer's screen, then tap the app they paid with. This " + (s.counter ? "records the sale" : "closes the bill") + " and issues the receipt." }));
     var grid = h("div", { cls: "app-grid" });
     APPS.forEach(function (a) {
@@ -513,18 +520,59 @@
     d.addEventListener("cancel", function () { d.remove(); });
     document.body.appendChild(d); d.showModal();
   }
+  // ---------- two groups, one table (D-37) ----------
+  // A table has one current bill. A bill set aside is still open and waits here to be paid.
+  var splitting = false; // this tablet is doing it, so it needs no message about it
+  function currentBill(snap, s) { return snap.sessions.filter(function (x) { return x.table_id === s.table_id && !x.set_aside && x.id !== s.id; })[0]; }
+  function split(url, body, done) {
+    splitting = true;
+    api("POST", url, body).then(function (r) { toast(r.ok ? done : errText(r, "Nothing was changed. Try again."), r.ok ? 5000 : 8000); })
+      .catch(function (e) { if (e.message !== "auth" && e.message !== "upgrade") toast("Needs a connection. Nothing was changed."); })
+      .then(function () { setTimeout(function () { splitting = false; }, 2000); });
+  }
+  function guestsLeft(s) {
+    ask("Guests left table " + s.table + "?", "Their bill of " + money(s.total_so_far) + " moves to Waiting to pay. The next order at this table starts a new bill.", "Yes, they left", function () {
+      split("/staff/sessions/" + s.id + "/guests", { left: true }, "Table " + s.table + " is ready for new guests. The bill is under Waiting to pay.");
+    });
+  }
+  function codes(s) { return s.order_list.map(function (o) { return "#" + o.short_code; }).join(", "); }
+  // First which order (unless it was picked on its ticket), then which bill.
+  function moveOrder(s, orderId) {
+    var d = h("dialog"), o = s.order_list.filter(function (x) { return x.id === orderId; })[0];
+    function shut() { d.close(); d.remove(); }
+    if (!o) {
+      d.appendChild(h("h3", { text: "Which order is on the wrong bill?" }));
+      s.order_list.forEach(function (x) { d.appendChild(h("button", { type: "button", cls: "pick", on: { click: function () { shut(); moveOrder(s, x.id); } } }, h("b", { text: "#" + x.short_code }), " " + x.text)); });
+    } else {
+      var others = S.snap.sessions.filter(function (x) { return x.table_id === s.table_id && x.id !== s.id; });
+      var fresh = s.order_list.length > 1 && !(s.set_aside && currentBill(S.snap, s));
+      var go = function (to, done) { return function () { shut(); split("/staff/orders/" + o.id + "/move", { from_session_id: s.id, to: to }, done); }; };
+      d.appendChild(h("h3", { text: "Move order #" + o.short_code + " to which bill?" }));
+      d.appendChild(h("p", { cls: "muted", text: "Table " + s.table + ": " + o.text + ". The kitchen keeps cooking it." }));
+      if (fresh) d.appendChild(h("button", { type: "button", text: "New bill for the new guests", on: { click: go("new", "Order #" + o.short_code + " is on a new bill.") } }));
+      others.forEach(function (x) {
+        d.appendChild(h("button", { type: "button", text: (x.set_aside ? "Earlier bill" : "Current bill") + ", " + money(x.total_so_far) + " (" + codes(x) + ")", on: { click: go(x.id, "Order #" + o.short_code + " was moved.") } }));
+      });
+      if (!fresh && !others.length) d.appendChild(h("p", { text: "This is the only order on this bill, so it already has its own bill." }));
+    }
+    d.appendChild(h("button", { type: "button", cls: "danger", text: "Leave it", on: { click: shut } }));
+    modal(d);
+  }
   function renderBills() {
     var wrap = h("div", { cls: "cols bills" });
-    var list = (S.snap.sessions || []);
+    var all = S.snap.sessions || [], waits = all.filter(function (s) { return s.set_aside; });
+    var list = all.filter(function (s) { return !s.set_aside; }).concat(waits);
     if (!list.length) wrap.appendChild(h("div", { cls: "empty", text: "No open bills." }));
     list.forEach(function (s) {
+      if (s === waits[0]) wrap.appendChild(h("h2", { cls: "waits", text: "Waiting to pay" }));
       var busy = s.in_kitchen > 0, empty = Number(s.total_so_far) === 0;
       var c = h("article", { cls: "card" + (busy ? "" : empty ? "" : " ready") },
-        h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), h("span", { cls: "age", text: s.orders + " order" + (s.orders === 1 ? "" : "s") })),
+        h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), h("span", { cls: "age", text: s.orders + " order" + (s.orders === 1 ? "" : "s") + (s.orders ? ": " + codes(s) : "") })),
         h("p", { cls: "code", text: money(s.total_so_far) }),
         Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of " + money(s.service_charge) }) : null,
         busy ? h("p", { cls: "state wait", text: s.in_kitchen + " still in the kitchen. Serve or cancel before payment." })
-          : empty ? null : h("p", { cls: "state ok", text: "Everything served. Ready to pay." }));
+          : empty ? null : h("p", { cls: "state ok", text: "Everything served. Ready to pay." }),
+        s.set_aside ? h("p", { cls: "state late", text: currentBill(S.snap, s) ? "Earlier guests. New guests have this table now." : "The guests left this table." }) : null);
       var acts = h("div", { cls: "acts" });
       acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Print bill", on: { click: function () { openDoc(s.id, "pdf"); } } }));
       acts.appendChild(h("button", { type: "button", cls: "cancel", text: "Thermal", on: { click: function () { openDoc(s.id, "escpos"); } } }));
@@ -542,6 +590,11 @@
         });
         c.appendChild(pay);
       }
+      var more = h("div", { cls: "acts" });
+      if (!s.set_aside && !busy && !empty) more.appendChild(h("button", { type: "button", cls: "cancel", text: "Guests left the table", on: { click: function () { guestsLeft(s); } } }));
+      if (s.set_aside && !currentBill(S.snap, s)) more.appendChild(h("button", { type: "button", cls: "cancel", text: "Still at the table", on: { click: function () { split("/staff/sessions/" + s.id + "/guests", { left: false }, "Table " + s.table + " is back on this bill."); } } }));
+      if (s.orders > 1 || (s.orders && all.some(function (x) { return x.table_id === s.table_id && x.id !== s.id; }))) more.appendChild(h("button", { type: "button", cls: "cancel", text: s.orders > 1 ? "Move to new bill" : "Move an order", on: { click: function () { moveOrder(s); } } }));
+      if (more.firstChild) c.appendChild(more);
       wrap.appendChild(c);
     });
     app.appendChild(wrap);

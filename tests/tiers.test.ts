@@ -87,7 +87,7 @@ describe("tier gate", () => {
       "GET /owner/sessions/:id/credit-note", "GET /owner/sessions/:id/credit-note.escpos", "GET /owner/sessions/:id/credit-note.pdf",
       "GET /staff/sessions/:id/bill", "GET /staff/sessions/:id/bill.escpos", "GET /staff/sessions/:id/bill.pdf", "GET /staff/snapshot",
       "POST /owner/sessions/:id/credit-note", "POST /staff/cash-declaration", "POST /staff/events/ticket",
-      "GET /owner/menu/:id/stock", "PUT /owner/menu/:id/stock", "POST /staff/counter-sales", "POST /staff/counter-sales/quote", "POST /staff/menu/:id/availability", "POST /staff/orders/:id/lines/:lineId/remove", "POST /staff/orders/:id/transition", "POST /staff/sessions/:id/close",
+      "GET /owner/menu/:id/stock", "PUT /owner/menu/:id/stock", "POST /staff/counter-sales", "POST /staff/counter-sales/quote", "POST /staff/menu/:id/availability", "POST /staff/orders/:id/lines/:lineId/remove", "POST /staff/orders/:id/transition", "POST /staff/orders/:id/move", "POST /staff/sessions/:id/guests", "POST /staff/sessions/:id/close",
       "POST /staff/sessions/:id/void", "PUT /owner/reconcile/:date",
       "GET /owner/pickup", "GET /owner/pickup/poster", "GET /owner/pickup/qr.svg", "PATCH /owner/pickup", "POST /owner/pickup/new-code",
       "POST /staff/orders/:id/call", "POST /staff/orders/:id/ready", "POST /staff/pickup/:id/accept", "POST /staff/pickup/:id/cancel", "POST /staff/pickup/:id/collect", "POST /staff/pickup/:id/pay",

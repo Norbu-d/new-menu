@@ -268,3 +268,10 @@ Any other browser still needs the code each time. The database keeps the list of
 alone cannot open a session without a code. On a trusted laptop a change asks for the password instead of a
 code. Cost: someone with that laptop, unlocked, and the password gets in. So a new password, a reset or one
 button makes every laptop ask again, and the 10 days never extend by themselves.
+
+**D-37 - A table may have two open bills: one current, earlier ones set aside until paid.** Nidup saw that new
+guests who order before the last guests pay land on their bill. The app cannot see who sits at a table, so
+staff can say it ("Guests left the table"), a phone that is new to an unpaid bill is asked, and staff can move
+an order to another bill afterwards. Chose asking over always joining (wrong bill) or always splitting
+(friends would get many bills). Both answers look the same on the phone, so nobody is steered to the wrong
+one. A phone that already ordered is never asked. Moving keeps prices and dishes; an emptied bill is closed.

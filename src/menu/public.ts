@@ -5,6 +5,7 @@ import { brandingOf } from "../media/images.js";
 import { errorPage, newNonce, sendPage } from "../lib/html.js";
 import { limitView } from "../lib/ratelimit.js";
 import { loadSessionView } from "../orders/sessionView.js";
+import { billToShow } from "../orders/tableBill.js";
 import { ensureCustomerId, findShopBySlug } from "./context.js";
 import { renderMenu } from "./render.js";
 import { MenuParams } from "./schemas.js";
@@ -76,8 +77,8 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
         orderBy: [{ sort_order: "asc" }, { name: "asc" }],
       });
       // Only the full tier stores orders, so only it has a running bill to show.
-      const open = shop.tier === "full" ? await tx.tableSession.findFirst({ where: { table_id: table.id, status: "open" } }) : null;
-      const bill = open ? await loadSessionView(tx, open.id, shop.prices_include_gst) : null;
+      const open = shop.tier === "full" ? await billToShow(tx, table.id, customerId) : null;
+      const bill = open ? await loadSessionView(tx, open, shop.prices_include_gst) : null;
       // Badges from real data only (full tier only for best sellers: it is the one that stores orders).
       const best = shop.tier === "full" ? await bestSellers(tx, shop.id) : [];
       // New: added in the last 14 days to a menu that is itself over a month old. On a brand-new

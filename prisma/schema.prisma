@@ -313,6 +313,8 @@ model TableSession {
   bill_snapshot  Json?
   /// One bill per pickup order (D-33): many are open at once, unlike a table's single open bill.
   is_pickup      Boolean        @default(false)
+  /// Set when the next guests got their own bill (D-37): still open and waiting to be paid.
+  set_aside_at   DateTime?      @db.Timestamptz(6)
 
   shop           Shop        @relation(fields: [shop_id], references: [id], onDelete: Restrict)
   table          Table       @relation(fields: [shop_id, table_id], references: [shop_id, id], onDelete: Restrict)
@@ -342,6 +344,8 @@ model Order {
   short_code   String
   /// Idempotency key from the customer's cart: a retried POST on flaky 4G returns the same order.
   client_ref   String?     @db.Uuid
+  /// The phone that sent it (random "cid" cookie). Null for counter and pickup orders.
+  customer_id  String?     @db.Uuid
   created_at   DateTime    @default(now()) @db.Timestamptz(6)
   accepted_at  DateTime?   @db.Timestamptz(6)
   completed_at DateTime?   @db.Timestamptz(6)

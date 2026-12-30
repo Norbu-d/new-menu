@@ -33,7 +33,7 @@ function line(id){var li=el('li'),row=el('div','ln'),name=el('b',null,items[id].
 function sync(){all('#lines li').forEach(function(li){var id=li.dataset.id,q=cart[id]||0;if(!q){li.remove();return}
  li.querySelector('.q').textContent=q;li.querySelector('.pr2').textContent=q+' \\u00d7 '+fmt(items[id].p)+' = '+fmt(q*items[id].p)})}
 function show(){var ul=$('#lines');ul.textContent='';Object.keys(cart).forEach(function(id){if(items[id])ul.appendChild(line(id))});
- $('#review').hidden=false;$('#scrim').hidden=false;document.body.classList.add('lock');$('#err').textContent='';draw();$('#close').focus()}
+ $('#review').hidden=false;$('#scrim').hidden=false;document.body.classList.add('lock');$('#err').textContent='';unask();draw();$('#close').focus()}
 function close(){if(!open())return;$('#review').hidden=true;$('#scrim').hidden=true;document.body.classList.remove('lock');draw()}
 document.addEventListener('click',function(e){var b=e.target.closest('button[data-d]');if(!b)return;
  var id=b.closest('[data-id]').dataset.id;cart[id]=Math.max(0,Math.min(50,(cart[id]||0)+(+b.dataset.d)));save()});
@@ -53,13 +53,21 @@ function drop(){[K,R,N].forEach(function(k){sessionStorage.removeItem(k)})}
 /* The ref stays with the cart until the server says the order is in, even if the guest changes the
    cart after a lost reply. The server answers with what that order holds; dishes added since then go
    out as a second order, so nothing is sent twice and nothing is left behind. */
-function send(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
+/* The table has an unpaid bill and this phone is new to it: ask, then send the same order with the answer. */
+function unask(){var a=$('#ask');if(a){a.remove();$('#send').hidden=false}}
+function ask(o){var a=el('div','ask'),j=o.indexOf('join')>=0,w=o.indexOf('own')>=0;a.id='ask';a.setAttribute('role','group');a.setAttribute('aria-labelledby','ask-h');
+ var h=el('b',null,j?'Who is this order for?':'You have an unpaid bill here');h.id='ask-h';h.tabIndex=-1;a.appendChild(h);
+ a.appendChild(el('p',null,j?'This table already has an unpaid bill. Are you with the people at this table, or a new guest?':'Add this order to it, or start a new bill?'));
+ [['own','Add to my earlier bill'],['join','I am with them, same bill'],['new',j?'I am a new guest, new bill':'Start a new bill']].forEach(function(c){if(o.indexOf(c[0])<0)return;
+  var b=el('button','btn ghost',c[1]);b.type='button';b.onclick=function(){unask();send(c[0])};a.appendChild(b)});
+ $('#err').insertAdjacentElement('afterend',a);$('#send').hidden=true;h.focus();a.scrollIntoView({block:'nearest'})}
+function send(party){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
  var ref=sessionStorage.getItem(R);if(!ref){ref=uuid();sessionStorage.setItem(R,ref)}
- var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};${onSend}
+ var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};if(party)body.party=party;${onSend}
  function done(){btn.disabled=false;btn.textContent='Send order to kitchen'}
  fetch(location.pathname+'/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
  .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
- .then(function(x){if(!x.r.ok){${onRefused}err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}
+ .then(function(x){if(!x.r.ok){if(x.j.error&&x.j.error.code==='WHOSE_BILL'&&x.j.error.options){done();ask(x.j.error.options);return}${onRefused}err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}
   var had={},left={},less=false;(x.j.items||body.items).forEach(function(i){had[i.item_id]=(had[i.item_id]||0)+i.qty});
   Object.keys(had).forEach(function(id){if((cart[id]||0)<had[id])less=true});
   Object.keys(cart).forEach(function(id){var d=cart[id]-(had[id]||0);if(d>0)left[id]=d});
@@ -68,6 +76,6 @@ function send(){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textConte
   if(!less){send();return}
   err.textContent='Your first order already reached the staff'+(x.j.short_code?' (#'+x.j.short_code+')':'')+'. Ask them to change it. The dishes left here are extra: tap send to add them.';done()})
  .catch(function(){err.textContent='No connection. Tap send again: the order will not be sent twice.';done()})}
-$('#send').addEventListener('click',send);
+$('#send').addEventListener('click',function(){send()});
 draw()})();`;
 export const CART_SCRIPT = cartScript();

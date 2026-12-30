@@ -11,6 +11,7 @@ import { findActiveTable, findShopBySlug, readCustomerId } from "../menu/context
 import { MenuParams } from "../menu/schemas.js";
 import { CreateOrderBody } from "./schemas.js";
 import { takeStock } from "./stock.js";
+import { chooseBill, WhoseBill } from "./tableBill.js";
 import { forwardOrder } from "../sink/forward.js";
 
 export const newPublicId = (): string => randomBytes(9).toString("base64url"); // 12 chars, 72 bits
@@ -27,14 +28,14 @@ type Created = { public_id: string; short_code: string; order_id: string; create
 
 /**
  * Place an order for a table. One transaction:
- *  - serialise per shop (advisory lock) so the open-or-join and the daily short code cannot race,
+ *  - serialise per shop (advisory lock) so the choice of bill and the daily short code cannot race,
  *  - replay the same client_ref -> return the existing order (flaky 4G retries),
  *  - refuse unavailable / deleted items server-side,
- *  - join the table's open session or open one (unique partial index backs this up),
+ *  - choose the bill (tableBill.ts): this phone's, the table's current one, a new one, or ask the guest,
  *  - snapshot price and GST rate onto every line, append the creation event,
  *  - lower the stock of counted items (orders/stock.ts); a replay returns earlier, so never twice.
  */
-export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody): Promise<Created> {
+export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody, customerId: string): Promise<Created> {
   const result = await withTenant(shop.id, async (tx): Promise<Created> => {
     await lockShopOrders(tx, shop.id);
 
@@ -50,8 +51,8 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
     const lines = mergeLines(body.items);
     const byId = await loadOrderable(tx, lines);
 
-    const session = await openOrJoinSession(tx, shop.id, table.id);
-    const order = await addOrder(tx, shop, { tableId: table.id, sessionId: session.id, clientRef: body.client_ref, lines, byId });
+    const session = await chooseBill(tx, shop.id, table.id, customerId, body.party);
+    const order = await addOrder(tx, shop, { tableId: table.id, sessionId: session.id, clientRef: body.client_ref, customerId, lines, byId });
     await tx.orderEvent.create({
       data: { shop_id: shop.id, order_id: order.id, from_status: null, to_status: "pending", reason: "customer order" },
     });
@@ -89,7 +90,7 @@ export function orderLine(shop: Shop, m: MenuItem, l: Line) {
 /** The order row and its lines, stock lowered. Needs lockShopOrders. `served`: a counter sale, handed over already. */
 export async function addOrder(
   tx: Tx, shop: Shop,
-  o: { tableId: string; sessionId: string; clientRef: string; lines: Line[]; byId: Map<string, MenuItem>; served?: Date },
+  o: { tableId: string; sessionId: string; clientRef: string; customerId?: string; lines: Line[]; byId: Map<string, MenuItem>; served?: Date },
 ): Promise<Order> {
   const counted = await takeStock(tx, o.lines, o.byId);
   const n = await tx.order.count({ where: { created_at: { gte: businessDayStart(new Date(), shop.business_day_cutoff) } } });
@@ -101,6 +102,7 @@ export async function addOrder(
       table_id: o.tableId,
       short_code: shortCodeFor(n + 1),
       client_ref: o.clientRef,
+      customer_id: o.customerId ?? null,
       ...(o.served ? { status: "served", accepted_at: o.served, completed_at: o.served } : {}),
     },
   });
@@ -108,18 +110,6 @@ export async function addOrder(
     data: o.lines.map((l) => ({ shop_id: shop.id, order_id: order.id, stock_taken: counted.has(l.item_id), ...orderLine(shop, o.byId.get(l.item_id)!, l) })),
   });
   return order;
-}
-
-/**
- * FOR UPDATE takes the same row lock as closing a bill (billing/session.ts). If staff are closing it
- * right now, this waits and then finds no open session, so the order starts a new bill. If the order
- * gets the lock first, the close waits and then refuses, because an order is in the kitchen.
- */
-async function openOrJoinSession(tx: Tx, shopId: string, tableId: string): Promise<{ id: string }> {
-  const [open] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM table_sessions WHERE table_id = ${tableId}::uuid AND status = 'open' FOR UPDATE`;
-  if (open) return open;
-  return tx.tableSession.create({ data: { shop_id: shopId, table_id: tableId } });
 }
 
 /** The menu rows for these lines, refusing deleted or sold-out items. Prices come from here, never
@@ -181,7 +171,7 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
-      const r = await placeOrder(shop, table, body);
+      const r = await placeOrder(shop, table, body, customerId);
       req.log.info({ shop_id: shop.id, order_id: r.order_id, created: r.created }, "customer order");
       return reply.status(r.created ? 201 : 200).send({
         public_id: r.public_id,
@@ -190,6 +180,9 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
         status_url: `/order/${r.public_id}`,
       });
     } catch (err) {
+      if (err instanceof WhoseBill) {
+        return reply.status(err.httpStatus).send({ error: { code: err.code, message: err.message, options: err.options } });
+      }
       // Two first-orders racing on different processes would hit the one-open-session index.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         throw new AppError("RETRY", 409, "Please tap order again.");
