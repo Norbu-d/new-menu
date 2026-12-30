@@ -98,6 +98,16 @@ export async function notifyReady(shopId: string, orderId: string, log: FastifyB
 export const PUSH_CARD = `<section class="card rg" id="nt" hidden><p><b id="nt-h"></b><span id="nt-t"></span></p><div class="rb"><button type="button" class="btn" id="nt-y">Yes, notify me</button><button type="button" class="btn ghost" id="nt-n">No thanks</button></div></section>`;
 
 /**
+ * The question over the whole page. Chrome on Android (155 and later) asks with only a small white bar under
+ * the web address, which goes away by itself; on our white page guests did not see it. So the page turns
+ * dark while it shows, with an arrow to it, and nothing of ours in the top 120 px where the bar lies.
+ */
+export const PUSH_CSS = `#ask{position:fixed;inset:0;z-index:50;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:16px;padding:120px 24px 32px;text-align:center;color:#fff;background:#141417}
+#ask .big{width:96px;height:96px;flex:none;border-radius:50%;background:#fff;color:#C41C21;display:grid;place-items:center}#ask .big svg{width:52px;height:52px}#ask .up{display:none;align-self:flex-end;width:84px;height:96px;margin-right:4px;color:#FACC15;animation:up 1s ease-in-out infinite}
+#ask.at .big{display:none}#ask.at .up{display:block}#ask b{font:800 clamp(1.7rem,8vw,2.3rem)/1.15 var(--display)}#ask p{margin:0;font-size:1.15rem;line-height:1.45;max-width:21em;white-space:pre-line}#ask .btn{width:100%;max-width:340px;padding:18px 20px;font-size:1.2rem}#ask .later{border:0;background:none;color:#fff;font:600 1rem var(--font);text-decoration:underline;padding:12px 20px;cursor:pointer}
+@keyframes up{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}@media (prefers-reduced-motion:reduce){#ask .up{animation:none}}`;
+
+/**
  * Asks once per order, and only after a tap on our own button does the phone ask too: Chrome hides
  * questions that pop up by themselves. The ring button counts as that tap too, because guests overlooked a
  * second question. iPhones allow this only for a site on the Home Screen: there the same question works,
@@ -110,22 +120,41 @@ function $(i){return document.getElementById(i)}
 try{if(st==='ask'&&sessionStorage.getItem(K))st=''}catch(e){}
 function ui(){var c=$('nt');if(!c)return;var m={ask:['Get a notification when it is ready?','It shows the restaurant name, also while you use other apps.'],
  wait:['Tap Allow','Your phone asks if we may send notifications.'],join:['One moment','Setting up your notification. Stay on this page until it is done.'],on:['We will notify you','You can use other apps. Keep your sound on.'],
- off:['Notifications are off','Your phone blocks them for this site. To allow them, tap the sign left of the web address, then Permissions, then Notifications. Or keep this page open to hear the ring.'],
+ missed:['Get a notification when it is ready?','Tap Yes, then tap Allow at the top of your screen.'],
+ off:['Notifications are off','Your phone blocks them for this site. To allow them, tap the sign left of the web address, then Permissions, then turn on Notifications. Or keep this page open to hear the ring.'],
  no:['No notification','That is fine. Keep this page open to hear the ring.'],bad:['Notifications do not work here','Keep this page open to hear the ring.']}[st]||(can?null:ios?['Keep this page on your screen','An iPhone cannot ring from here while you use another app. For a notification: tap Share, then Add to Home Screen, and open your order from the new icon.']:/Android/.test(navigator.userAgent)?['Keep this page open','To get a notification when it is ready, open this page in Chrome.']:null);
- c.hidden=!m;if(!m)return;[['nt-h',m[0]],['nt-t',m[1]]].forEach(function(a){if($(a[0]).textContent!==a[1])$(a[0]).textContent=a[1]});$('nt-y').parentNode.hidden=st!=='ask'}
-function set(s){st=s;ui()}
+ c.hidden=!m;if(!m)return;[['nt-h',m[0]],['nt-t',m[1]]].forEach(function(a){if($(a[0]).textContent!==a[1])$(a[0]).textContent=a[1]});$('nt-y').parentNode.hidden=st!=='ask'&&st!=='missed'}
+/* The big question. Open from the start until the guest answers; 'open' stays false once they closed it. */
+var open=st==='ask',late=0,WAY='Tap the sign left of the web address, then Permissions. Next to Notifications, tap Subscribe or switch it on.';
+function big(){var a=$('ask'),m=!open||!$('nt')?null:{ask:['Know when your food is ready','Your phone shows a notification from the restaurant, even while you use other apps.','Turn on notifications','No thanks'],
+ wait:ios?['Tap Allow','Your phone is asking now.','','Close']:['Tap \u201CAllow\u201D at the top',"Your phone asks \u201CGet notifications?\u201D under the web address. Tap Allow there.",'','Close'],
+ missed:['You did not tap Allow yet','The question closes by itself after a short time. Show it again, then tap Allow at the top.'+(late>1&&!ios?'\\n\\nCannot see it? '+WAY:''),'Show it again','No thanks'],
+ off:['Notifications are blocked',ios?'Open Settings, then Notifications, choose this app and allow them.':WAY,'','Continue without'],
+ join:['One moment','Stay on this page until it is done.','','Close'],on:['All set','We will notify you when your food is ready. You can use other apps now.','OK','']}[st];
+ if(!m){if(a)a.remove();document.body.style.overflow='';return}
+ if(!a){a=document.createElement('div');a.id='ask';a.setAttribute('role','dialog');a.setAttribute('aria-modal','true');a.setAttribute('aria-labelledby','ask-h');
+  a.innerHTML='<svg class="up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V3M4 11l8-8 8 8"/></svg><div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2.2 2.2 0 0 0 4 0"/></svg></div><b id="ask-h" aria-live="assertive"></b><p></p><button type="button" class="btn" id="ask-y"></button><button type="button" class="later" id="ask-n"></button>';
+  document.body.appendChild(a);document.body.style.overflow='hidden'}
+ a.className=st==='wait'&&!ios?'at':'';[a.querySelector('b'),a.querySelector('p'),$('ask-y'),$('ask-n')].forEach(function(e,i){if(e.textContent!==m[i])e.textContent=m[i];e.hidden=!m[i]})}
+function set(s){st=s;ui();big()}
 function key(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})}
 function active(r){return new Promise(function(ok,no){var w=r.installing||r.waiting;if(r.active||!w)return ok(r);w.addEventListener('statechange',function(){if(w.state==='activated')ok(r);else if(w.state==='redundant')no()})})}
 function join(){set('join');return navigator.serviceWorker.register('/ring-sw.js',{scope:'/ring/'}).then(active).then(function(r){var o={userVisibleOnly:true,applicationServerKey:key('${vapid.pub}')};
   return r.pushManager.subscribe(o).catch(function(){return r.pushManager.getSubscription().then(function(s){if(!s)throw 0;return s.unsubscribe()}).then(function(){return r.pushManager.subscribe(o)})})})
  .then(function(s){return fetch(me+'/notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(s)})}).then(function(r){if(!r.ok)throw 0;set('on')}).catch(function(){set('bad')})}
-function ask(){set('wait');Notification.requestPermission().then(function(p){if(p==='granted')return join();set(p==='denied'?'off':'ask')},function(){set('bad')})}
+/* The answer comes from the question, or later from the phone's settings: whichever is first signs up. */
+function answer(p){if(st==='join'||st==='on'||!$('nt'))return;if(p==='granted')return join();if(p==='denied')return set('off');if(st==='wait'){late++;set('missed')}}
+function ask(){open=true;set('wait');Notification.requestPermission().then(answer,function(){set('bad')})}
+if(can&&navigator.permissions)navigator.permissions.query({name:'notifications'}).then(function(q){q.onchange=function(){answer(Notification.permission)}}).catch(function(){});
+function no(){try{sessionStorage.setItem(K,'1')}catch(x){}set('no')}
 /* Seen before the ring's own listener, while the button still says what the guest tapped. */
-document.addEventListener('click',function(e){var b=e.target.closest('#rg-b');if(b&&st==='ask'&&b.textContent!=='Yes')return ask();if(e.target.closest('#nt-n')){try{sessionStorage.setItem(K,'1')}catch(x){}set('no')}
- else if(e.target.closest('#nt-y'))ask()},true);
+document.addEventListener('click',function(e){var b=e.target.closest('#rg-b');if(b&&(st==='ask'||st==='missed')&&b.textContent!=='Yes')return ask();
+ if(e.target.closest('#ask-y')){if(st==='on'){open=false;return big()}var r=$('rg-b');/* the same tap turns the ring on */if(r&&r.textContent!=='Yes'&&st==='ask')r.click();else ask()}
+ else if(e.target.closest('#ask-n')){if(st==='ask'||st==='missed')return no();open=false;big()}
+ else if(e.target.closest('#nt-n'))no();else if(e.target.closest('#nt-y'))ask()},true);
 /* Allowed in the phone's settings meanwhile. */
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&st==='off'&&Notification.permission==='granted'&&$('nt'))join()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&(st==='off'||st==='missed')&&Notification.permission==='granted'&&$('nt'))join()});
 /* Back on this page, or the order is finished: the notification has done its work. */
 function clear(){if(!can||document.hidden)return;navigator.serviceWorker.getRegistration('/ring/').then(function(r){return r&&r.getNotifications({tag:me})}).then(function(l){(l||[]).forEach(function(n){n.close()})}).catch(function(){})}
-document.addEventListener('visibilitychange',clear);new MutationObserver(function(){ui();clear()}).observe(main,{childList:true});
-if(can&&$('nt')&&Notification.permission==='granted')join();ui();clear()})();`;
+document.addEventListener('visibilitychange',clear);new MutationObserver(function(){ui();big();clear()}).observe(main,{childList:true});
+if(can&&$('nt')&&Notification.permission==='granted')join();ui();big();clear()})();`;

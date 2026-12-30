@@ -18,6 +18,7 @@
 - **Third update, live since 29 December 2026, 8:23 pm (commit e0a11ad):** phase 18, the operator's own password and a code once in 10 days on their own laptop. Backup and restore test passed first, live data unchanged.
 - **Fourth update, live since 30 December 2026, 5:52 pm (commit 23476d8):** phase 19, two groups at one table get two bills. Backup and restore test passed first, live data unchanged. Not tried on real phones yet.
 - **Fifth update, live since 30 December 2026, 6:49 pm (commit c42d534):** the ring after closing the tab and a notification with the restaurant's name (phase 15). No database change. Not tried on real phones yet.
+- **Built, not live:** branch `clear-allow-question`, a full-screen notification question with an arrow to Chrome's Allow. Waits for Nidup's yes.
 - **NEXT ACTION:** Nidup sets an own admin password with the reset command and signs in (no sign-in yet), then adds the 3 new shops and prints their QR codes.
 - **Blockers:**
   - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.

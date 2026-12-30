@@ -2,7 +2,7 @@ import type { Order, PickupSettings, Shop, Table, TableSession } from "@prisma/c
 import type { Tx } from "../db/tenant.js";
 import { esc } from "../lib/html.js";
 import { pickupSettings } from "./orders.js";
-import { PUSH_CARD, PUSH_SCRIPT } from "./push.js";
+import { PUSH_CARD, PUSH_CSS, PUSH_SCRIPT } from "./push.js";
 
 /**
  * The "come and get it" call on a guest's phone, for pickup orders and (where the shop chose so) table
@@ -26,7 +26,7 @@ export const RING_CSS = `.rg{display:flex;align-items:center;gap:14px}.rg p{marg
 #pick .bell{width:104px;height:104px;border-radius:50%;background:#fff;color:#166534;display:grid;place-items:center;animation:shake 1s ease-in-out infinite}#pick .bell svg{width:56px;height:56px}
 #pick b{font:italic 900 clamp(2.6rem,14vw,4.6rem)/1 var(--display);overflow-wrap:anywhere}#pick span{font:800 1.5rem var(--display)}#pick p{margin:0;font-size:1.35rem;font-weight:700;line-height:1.3;max-width:18em}
 #pick .mute{background:#FEF3C7;color:#7C2D12;border-radius:14px;padding:12px 18px;font:800 1.1rem var(--display)}#pick em{font-style:normal;opacity:.9;max-width:20em;line-height:1.4}#pick button{margin-top:14px;border:0;border-radius:999px;padding:18px 40px;font:800 1.15rem var(--display);background:#fff;color:#166534;cursor:pointer}
-@keyframes shake{0%,50%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}`;
+@keyframes shake{0%,50%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}${PUSH_CSS}`;
 
 const BELL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2.2 2.2 0 0 0 4 0"/></svg>`;
 
