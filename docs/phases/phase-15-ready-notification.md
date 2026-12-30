@@ -1,6 +1,6 @@
 # Phase 15 - Notification when the order is ready
 
-**Status:** first version live since 29 December 2026. Second version BUILT on local branch `ring-after-reopen`, not live.
+**Status:** first version live since 29 December 2026. Second version live since 30 December 2026, 6:49 pm (commit c42d534).
 **Goal:** a guest who is in another app still learns that the food is ready. Decision: D-35.
 
 ## Done
