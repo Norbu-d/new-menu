@@ -217,5 +217,5 @@ window.PhoneBoard = function (k) {
   /** What the tab is drawn from. While the form is open nothing else may redraw it. */
   function sig() { return form ? "form" + (form.n = form.n || Math.random()) : JSON.stringify([k.phone(), due().length, busy, dayOf(k.now())]); }
 
-  return { card: card, due: due, facts: facts, seat: seat, render: render, sig: sig, count: function () { return list().length; }, isBusy: function (o) { return !!busy[o.id]; } };
+  return { card: card, due: due, facts: facts, seat: seat, render: render, sig: sig, formOpen: function () { return !!form; }, count: function () { return list().length; }, isBusy: function (o) { return !!busy[o.id]; } };
 };

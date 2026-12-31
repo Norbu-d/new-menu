@@ -4,12 +4,17 @@
  * - Offline: status changes go into an IndexedDB queue with client-generated UUIDs (= order_events.id),
  *   applied optimistically, flushed when online. Replays are idempotent server-side.
  * - Alert: one ding per new order; a reminder every 30 s once one has waited 2 minutes.
+ * - Updates: an open board notices a new version and reloads itself when nothing is in progress.
  * All customer text (item notes) is inserted with textContent, never innerHTML. */
 (function () {
   "use strict";
+  var VERSION = "staff-shell-v25"; // same as CACHE in sw.js
   var S = { token: null, snap: null, tab: "orders", queue: [], es: null, pollTimer: null, sseRetry: 0, mode: "off", audio: null, soundOn: false };
   var $ = function (s) { return document.querySelector(s); };
   var app = $("#app");
+
+  var upd = { want: null, since: 0, touch: Date.now(), hold: 0, going: false }, back = {};
+  try { back = JSON.parse(sessionStorage.getItem("board-back") || "{}"); sessionStorage.removeItem("board-back"); } catch (e) {}
 
   // ---------- tiny DOM helper (text only, never HTML) ----------
   function h(tag, attrs) {
@@ -45,11 +50,13 @@
   function drawQueue() { var q = $("#queue"); q.hidden = !S.queue.length; q.textContent = S.queue.length + " waiting to sync"; }
 
   // ---------- API ----------
+  var inflight = 0;
+  function counted(p) { inflight++; var end = function () { inflight--; }; p.then(end, end); return p; }
   function req(method, url, body, auth) {
     var headers = {}; if (body) headers["content-type"] = "application/json";
     if (auth && S.token) headers.authorization = "Bearer " + S.token;
-    return fetch(url, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" })
-      .then(function (r) { return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} return { ok: r.ok, status: r.status, body: j }; }); });
+    return counted(fetch(url, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" })
+      .then(function (r) { return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} return { ok: r.ok, status: r.status, body: j }; }); }));
   }
   function refresh() {
     return req("POST", "/auth/refresh").then(function (r) { if (r.ok) { S.token = r.body.access_token; return true; } S.token = null; return false; });
@@ -126,7 +133,7 @@
       if (!r.ok) throw new Error("ticket");
       var es = new EventSource("/staff/events?ticket=" + encodeURIComponent(r.body.ticket));
       S.es = es;
-      es.addEventListener("snapshot", function (e) { S.sseRetry = 0; setMode("live"); clearInterval(S.pollTimer); S.pollTimer = null; onSnapshot(JSON.parse(e.data)); });
+      es.addEventListener("snapshot", function (e) { S.sseRetry = 0; if (S.mode !== "live") setTimeout(checkUpdate, 3000); setMode("live"); clearInterval(S.pollTimer); S.pollTimer = null; onSnapshot(JSON.parse(e.data)); });
       es.addEventListener("reauth", function () { connect(); });
       es.addEventListener("revoked", function () { stopLive(); showPin("This tablet was removed by the owner."); });
       es.onerror = function () { es.close(); S.es = null; fallback(); };
@@ -484,6 +491,7 @@
     // tap itself (or passed in from one): browsers block tabs opened after a network wait.
     var w = tab || window.open("", "_blank");
     var url = "/staff/sessions/" + sessionId + "/bill." + kind;
+    upd.hold = Date.now() + 5 * 60000; // the bill's tab lives off this page: leave time to print or save it
     return fetch(url, { headers: { authorization: "Bearer " + S.token } }).then(function (r) {
       if (!r.ok) throw new Error("print");
       return r.blob();
@@ -684,6 +692,19 @@
     try { S.audio = new (window.AudioContext || window.webkitAudioContext)(); S.audio.resume(); S.soundOn = true; $("#sound").hidden = true; } catch (e) {}
   }
   document.addEventListener("pointerdown", unlockAudio, { capture: true });
+  // After the board reloads itself: carry on ringing without a tap where the browser allows it, else ask for one.
+  function soundBack() {
+    $("#sound").hidden = false;
+    try {
+      var c = new (window.AudioContext || window.webkitAudioContext)();
+      var on = function () {
+        if (c.state !== "running" || S.audio) return;
+        S.audio = c; S.soundOn = true; $("#sound").hidden = true;
+        if (waiting().length) beep(false); // it came in before the sound was back
+      };
+      c.onstatechange = on; c.resume().catch(function () {}); on();
+    } catch (e) {}
+  }
   function beep(urgent) {
     if (!S.audio) { $("#sound").hidden = false; return; }
     var t = S.audio.currentTime;
@@ -765,7 +786,7 @@
   // Opening a receipt or another app ends full screen by itself; the next tap on the board brings it back. Leaving
   // it on purpose keeps the board in view, so that is not undone. This runs after the tapped button's own
   // work (a receipt tab needs the tap first) and never over an open question.
-  var again = false;
+  var again = !!back.full;
   document.addEventListener("fullscreenchange", function () {
     drawFull(); again = false;
     if (!document.fullscreenElement) setTimeout(function () { again = document.hidden; }, 600);
@@ -788,6 +809,57 @@
   // Keeps ages fresh, and rings a phone order when its time comes, whichever tab is open.
   setInterval(function () { if (S.tab === "orders" || S.tab === "phone") render(); if (S.snap && !$("#tabs").hidden) alarm(); }, 15000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/staff/sw.js", { scope: "/staff/" }).catch(function () {});
+
+  // ---------- new version ----------
+  // A board stays open for days, so it would keep running the code it was opened with. It looks for a new
+  // version every 2 minutes, after a reconnect (a release drops the live connection) and when it is looked at
+  // again, then reloads by itself once nothing is in progress. The login is a cookie and unsent changes are
+  // stored, so both survive; the tab, the sound and full screen are handed over in sessionStorage.
+  function newest() {
+    return fetch("/staff/sw.js", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (t) { var m = /staff-shell-v\d+/.exec(t); return m ? m[0] : null; }, function () { return null; });
+  }
+  function checkUpdate() {
+    return newest().then(function (v) {
+      if (!v) return;
+      if (v === VERSION) { upd.want = null; upd.since = 0; $("#update").hidden = true; return; }
+      upd.want = v; upd.since = upd.since || Date.now();
+      tryUpdate();
+    });
+  }
+  function idle() {
+    var quiet = Date.now() - upd.touch;
+    var typed = Array.prototype.some.call(document.querySelectorAll("input,textarea"), function (i) { return i.value; });
+    return quiet > (typed ? 10 * 60000 : 30000) && Date.now() > upd.hold && !inflight && !flushing && !S.queue.length && !document.querySelector("dialog[open]") && !(T && T.formOpen()) &&
+      !sale.busy && !sale.pending && !Object.keys(sale.qty).some(function (k) { return sale.qty[k] > 0; });
+  }
+  function tryUpdate() {
+    if (!upd.want || upd.going) return;
+    var last = {}; try { last = JSON.parse(sessionStorage.getItem("board-tried") || "{}"); } catch (e) {}
+    // Never twice in 10 minutes for the same version, so a half-finished release cannot cause a reload loop.
+    var tried = last.v === upd.want && Date.now() - last.at < 10 * 60000;
+    // Only Chrome's family lets the sound start again without a tap. Elsewhere a silent board is worse than
+    // an old one, so staff choose the moment.
+    var quietReload = !S.audio || !!navigator.userAgentData;
+    if (tried || !quietReload || Date.now() - upd.since > 10 * 60000) $("#update").hidden = false;
+    if (tried || !quietReload || !idle()) return;
+    upd.going = true;
+    newest().then(function (v) { upd.going = false; if (v && v !== VERSION && idle()) reloadBoard(v); });
+  }
+  function reloadBoard(v) {
+    try {
+      sessionStorage.setItem("board-tried", JSON.stringify({ v: v, at: Date.now() }));
+      sessionStorage.setItem("board-back", JSON.stringify({ tab: S.tab, full: !!document.fullscreenElement, sound: !!S.audio }));
+    } catch (e) { $("#update").hidden = false; if (v) return; } // no storage, no loop guard: leave it to a tap
+    location.reload();
+  }
+  $("#update").addEventListener("click", function () { reloadBoard(""); });
+  ["pointerdown", "keydown", "wheel", "touchmove"].forEach(function (ev) { document.addEventListener(ev, function () { upd.touch = Date.now(); }, { capture: true, passive: true }); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkUpdate(); });
+  setInterval(checkUpdate, 2 * 60000);
+  setInterval(tryUpdate, 5000);
+  if (back.tab) { S.tab = back.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x.dataset.tab === S.tab); }); }
+  if (back.sound) soundBack();
 
   refresh().then(function (ok) { if (ok) startBoard(); else showPin(); }).catch(function () { showPin("Offline. Connect to unlock."); });
 })();

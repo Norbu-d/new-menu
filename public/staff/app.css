@@ -44,6 +44,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #sound{position:fixed;left:12px;right:12px;bottom:12px;z-index:8;max-width:420px;margin:0 auto;pointer-events:none;box-shadow:0 12px 30px rgba(20,20,23,.22)}
 .banner.hot{background:var(--red);color:#fff;font:italic 900 1.15rem var(--display);text-transform:uppercase;letter-spacing:-.01em;position:relative}
 .banner.hot::after{content:"";position:absolute;inset:-4px;border-radius:20px;border:4px solid var(--red);animation:alarm 1.2s ease-in-out infinite alternate;pointer-events:none}
+button.banner{display:block;width:calc(100% - 20px);min-height:44px;border:0;font-size:inherit}button.banner[hidden]{display:none}
 .banner.calm{background:var(--red-soft);color:var(--red-d);font-weight:800;padding:8px 16px}
 @keyframes alarm{from{opacity:0}to{opacity:.45}}
 

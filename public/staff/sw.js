@@ -1,7 +1,7 @@
 /* Staff board service worker: lets the board shell open with no connection.
  * Network-first for the shell (updates arrive at once), cache as fallback. API calls are never cached:
  * live data comes from SSE/polling and offline actions live in IndexedDB, not here. */
-var CACHE = "staff-shell-v24"; // bump on every shell change so tablets pick it up
+var CACHE = "staff-shell-v25"; // bump on every shell change, here and in app.js (VERSION): open boards compare the two and reload
 var SHELL = ["/staff/", "/staff/app.js", "/staff/pickup.js", "/staff/phone.js", "/staff/app.css", "/staff/manifest.webmanifest", "/staff/icon.svg"];
 
 self.addEventListener("install", function (e) {

@@ -2,6 +2,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import http from "node:http";
+import vm from "node:vm";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
@@ -271,6 +272,73 @@ describe("staff PWA shell", () => {
       assert.equal(png.statusCode, 200, icon);
       assert.equal(png.headers["content-type"], "image/png");
     }
+  });
+});
+
+describe("staff board updates itself", () => {
+  it("the page and the service worker carry the same version, which is what an open board compares", async () => {
+    const at = async (url: string, re: RegExp) => re.exec((await app.inject({ method: "GET", url })).body)?.[1];
+    const page = await at("/staff/app.js", /var VERSION = "(staff-shell-v\d+)"/);
+    assert.ok(page);
+    // The board reads the first version-like text in sw.js, so that must be the cache name itself.
+    assert.equal(await at("/staff/sw.js", /(staff-shell-v\d+)/), page);
+    assert.equal(await at("/staff/sw.js", /var CACHE = "(staff-shell-v\d+)"/), page);
+  });
+
+  it("never reloads under the phone order form: open and empty, while it is sent, or after a failed send", async () => {
+    // Just enough of a page to run the real form code and press its buttons.
+    type El = { tag: string; text: string; kids: El[]; on: Record<string, (e: unknown) => void>; value: string; [k: string]: unknown };
+    const el = (tag: string, attrs: Record<string, unknown> | null = {}, ...kids: (El | string | null)[]): El => {
+      const a = attrs ?? {};
+      const e: El = { tag, text: String(a.text ?? ""), on: { ...(a.on as El["on"]) }, kids: kids.filter((k): k is El => !!k && typeof k === "object"), value: String(a.value ?? ""), classList: { toggle() {} } };
+      e.appendChild = (k: El) => e.kids.push(k);
+      e.addEventListener = (ev: string, fn: (x: unknown) => void) => { e.on[ev] = fn; };
+      e.setAttribute = e.focus = () => {};
+      e.querySelectorAll = () => e.kids;
+      e.label = a["aria-label"];
+      return e;
+    };
+    const find = (e: El, hit: (x: El) => boolean): El | undefined => (hit(e) ? e : e.kids.map((k) => find(k, hit)).find(Boolean));
+    const press = (root: El, name: string) => { const b = find(root, (x) => x.tag === "button" && (x.text === name || x.label === name)); assert.ok(b, name); b.on.click!({ currentTarget: b }); };
+    const src = (f: string) => readFileSync(new URL(`../public/staff/${f}`, import.meta.url), "utf8");
+    let answer: (r: unknown) => void = () => {};
+    const win: Record<string, (k: unknown) => { formOpen(): boolean; render(app: El): void }> & { scrollTo?: unknown } = {};
+    win.scrollTo = () => {};
+    vm.runInNewContext(src("phone.js"), { window: win, localStorage: { getItem: () => null, setItem() {} } });
+    const T = win.PhoneBoard!({
+      h: el, now: () => Date.now(), uuid: randomUUID, money: String, render() {}, toast() {}, fresh: () => false,
+      phone: () => ({ enabled: true, orders: [], tables: [] }),
+      menu: () => [{ id: "m1", name: "Momo", category: "Food", price: "100", available: true }],
+      api: () => new Promise((r) => { answer = r; }),
+    });
+    // The board's own rule, with everything else quiet for a day.
+    const rule = /function idle\(\) \{[\s\S]*?\n  \}/.exec(src("app.js").replace(/\r/g, ""))![0];
+    const idle = () => vm.runInNewContext(`${rule}; idle()`, {
+      T, upd: { touch: Date.now() - 86_400_000, hold: 0 }, inflight: 0, flushing: false, S: { queue: [] }, sale: { qty: {} },
+      document: { querySelectorAll: () => [], querySelector: () => null },
+    }) as boolean;
+    const view = () => { const app = el("main"); T.render(app); return app; };
+    const settle = () => new Promise((r) => setImmediate(r));
+
+    assert.equal(idle(), true, "no form: may reload");
+    press(view(), "New phone order");
+    assert.equal(idle(), false, "open with nothing typed");
+    press(view(), "Close");
+    assert.equal(idle(), true, "closed");
+
+    press(view(), "New phone order");
+    const form = view();
+    find(form, (x) => x.tag === "label" && x.kids.length === 1 && x.kids[0]!.tag === "input")!.kids[0]!.value = "Dorji";
+    press(form, "Add one Momo");
+    press(form, "Save phone order");
+    assert.equal(idle(), false, "being sent");
+    answer({ ok: false, body: null });
+    await settle();
+    assert.equal(idle(), false, "failed: still on screen to try again");
+    press(form, "Save phone order");
+    answer({ ok: true, body: {} });
+    await settle();
+    assert.equal(idle(), true, "saved");
   });
 });
 
