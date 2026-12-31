@@ -136,7 +136,7 @@ export async function issueBill(
 }
 
 export async function billingRoutes(app: FastifyInstance): Promise<void> {
-  // Bill / invoice for a session, as JSON, PDF (A5) or ESC/POS (80 mm). Printable before payment.
+  // Bill / invoice for a session, as JSON, PDF or ESC/POS, both for 80 mm paper. Printable before payment.
   for (const format of ["json", "pdf", "escpos"] as const) {
     const suffix = format === "json" ? "" : `.${format}`;
     app.get(`/staff/sessions/:id/bill${suffix}`, { preHandler: requireStaffEvenPaused }, async (req, reply) => {
