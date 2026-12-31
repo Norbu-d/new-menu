@@ -4,6 +4,7 @@ import { formatNu } from "../lib/money.js";
 import type { SessionView } from "../orders/sessionView.js";
 import { CART_SCRIPT } from "./cartScript.js";
 import { BOOK_SCRIPT, BOOK_CSS } from "./bookScript.js";
+import { PHOTO_CSS, PHOTO_SCRIPT } from "./photoScript.js";
 import { dishPhoto, photoColor } from "./photos.js";
 import { imageUrl } from "../media/images.js";
 
@@ -268,6 +269,7 @@ export function renderMenu(a: {
   const hasVeg = a.items.some((i) => i.is_veg) && a.items.some((i) => !i.is_veg);
   const vegToggle = canOrder && hasVeg ? `<button type="button" class="vegt" id="vegt" aria-pressed="false"><span class="veg" aria-hidden="true"></span>Veg only</button>` : "";
 
+  const hasPhoto = a.items.some((i) => photoOf(i));
   const note = gstNote(shop);
   const sentBanner = a.sent
     ? `<section class="card sent" role="status"><h2>Order ${esc(a.sent)} sent to the counter</h2><p class="muted">The staff will confirm it at your table. Pay at the counter as usual.</p></section>`
@@ -309,7 +311,7 @@ ${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 
 <p id="none" hidden>No dishes match. Try another word.</p>
 ${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a href="/credits">Photo credits</a></p>` : ""}
 </main>
-${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}`;
+${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}${hasPhoto ? `\n<script nonce="${a.nonce}">${PHOTO_SCRIPT}</script>` : ""}`;
 
-  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS, body };
+  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS + (hasPhoto ? PHOTO_CSS : ""), body };
 }

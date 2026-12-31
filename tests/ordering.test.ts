@@ -69,6 +69,20 @@ describe("menu page", () => {
     assert.equal(await ownerDb.tableSession.count({ where: { shop_id: S.shopId } }), 0);
   });
 
+  it("lets a guest open dish photos, and only sends that script when the menu has a photo", async () => {
+    const P = await createShop();
+    const pt = await addTable(P.shopId, "T1");
+    const page = async () => (await app.inject({ method: "GET", url: menuUrl(P, pt.token) })).body;
+    await ownerDb.menuItem.update({ where: { id: P.itemId }, data: { name: "Zzz Unknown Dish" } }); // no photo matches it
+    assert.doesNotMatch(await page(), /Open photo of/, "a menu of plain tiles has no photo viewer");
+    await addItem(P.shopId, "Cheese Momo", "120.00"); // has a bundled stock photo
+    const body = await page();
+    assert.equal((body.match(/class="tile ph"/g) ?? []).length, 1);
+    assert.match(body, /<script nonce="[^"]+">\(function\(\)\{\nvar tiles=[\s\S]*?Open photo of/);
+    assert.match(body, /\.pv\{position:fixed/);
+    await dropShop(P.shopId);
+  });
+
   it("404s an unknown token, a wrong shop's token and a malformed path", async () => {
     for (const url of [menuUrl(S, "x".repeat(22)), menuUrl(B, table.token), "/m/BAD!/t/abc"]) {
       assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
