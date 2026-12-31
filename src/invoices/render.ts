@@ -37,6 +37,18 @@ export function thimphuDate(iso: string): string {
     .replace(",", "");
 }
 
+/** "Order: #A8", or "Orders: #A8, #A9, ..." over as many lines as the paper needs. */
+function orderLines(codes: string[]): string[] {
+  const head = codes.length === 1 ? "Order: " : "Orders: ";
+  const out = [head];
+  codes.forEach((c, i) => {
+    const t = `#${c}${i < codes.length - 1 ? ", " : ""}`;
+    if ((out[out.length - 1]! + t).trimEnd().length > COLS) out.push(" ".repeat(head.length));
+    out[out.length - 1] += t;
+  });
+  return out.map((t) => t.trimEnd());
+}
+
 export function layout(doc: InvoiceDoc): Line[] {
   const L: Line[] = [];
   const add = (text: string, style: Style = "normal", center = false) => L.push({ text: ascii(text), style, center });
@@ -57,6 +69,7 @@ export function layout(doc: InvoiceDoc): Line[] {
   if (doc.number) add(`${doc.kind === "credit_note" ? "Credit note" : "Invoice"} No: ${doc.number}`);
   add(`Date: ${thimphuDate(doc.issued_at)}`);
   add(doc.pickup ? `Pickup: ${doc.pickup}` : `Table: ${doc.table}`);
+  if (doc.orders?.length) orderLines(doc.orders).forEach((t) => add(t, "bold"));
   if (doc.credit) {
     add(`Against invoice: ${doc.credit.original_number ?? "(bill, no serial)"} of ${thimphuDate(doc.credit.original_date)}`);
     add(`Reason: ${doc.credit.reason}`);

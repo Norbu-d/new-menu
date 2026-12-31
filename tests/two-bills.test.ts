@@ -104,8 +104,8 @@ describe("the question on a new phone", () => {
   it("each phone sees its own bill on the menu", async () => {
     const [A, B] = [await phone(), await phone()];
     await order(A); await order(A); await order(B, "new");
-    assert.match((await page(A)).body, /2 orders/);
-    assert.match((await page(B)).body, /1 order ·/);
+    assert.match((await page(A)).body, /Orders <span class="on">#[A-Z]\d+, #[A-Z]\d+<\/span>/);
+    assert.match((await page(B)).body, /Order <span class="on">#[A-Z]\d+<\/span> ·/);
   });
 });
 

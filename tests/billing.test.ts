@@ -7,6 +7,8 @@ import { prisma } from "../src/db/client.js";
 import { withTenant } from "../src/db/tenant.js";
 import { computeBill } from "../src/billing/compute.js";
 import { nextSerial } from "../src/invoices/serial.js";
+import type { InvoiceDoc } from "../src/invoices/document.js";
+import { COLS, layout } from "../src/invoices/render.js";
 import { resetRateLimits } from "../src/lib/ratelimit.js";
 import { D } from "../src/lib/money.js";
 import { addItem, addTable, createShop, dropShop, ownerDb, type Fixture } from "./helpers.js";
@@ -105,6 +107,46 @@ describe("bill arithmetic", () => {
   });
 });
 
+describe("order numbers on the bill", () => {
+  it("prints each order's number, not cancelled ones, before and after payment, and on bills issued earlier", async () => {
+    const t = await addTable(N.shopId, "NUM");
+    const code = async (id: string) => (await ownerDb.order.findUniqueOrThrow({ where: { id } })).short_code;
+    const line = [{ item_id: N.itemId, qty: 1 }];
+    const a = await order(N, t.token, line);
+    const gone = await order(N, t.token, line);
+    const b = await order(N, t.token, line);
+    await serve(N, a.orderId);
+    await serve(N, b.orderId);
+    await move(N, gone.orderId, "pending", "cancelled", "Duplicate order");
+    const want = [await code(a.orderId), await code(b.orderId)];
+    const get = (suffix = "") => app.inject({ method: "GET", url: `/staff/sessions/${a.sessionId}/bill${suffix}`, headers: bearer(tok[N.shopId]!.worker) });
+    const printed = `Orders: #${want[0]}, #${want[1]}`;
+
+    const before = (await get()).json().document;
+    assert.deepEqual(before.orders, want);
+    assert.ok((await get(".escpos")).rawPayload.toString("latin1").includes(printed));
+    assert.ok((await get(".pdf")).rawPayload.toString("latin1").includes(printed));
+
+    const paid = (await close(N, a.sessionId)).json().document;
+    assert.deepEqual([paid.orders, paid.total], [want, before.total]);
+
+    // A bill issued before this existed has no numbers stored: the reprint adds them, the stored bill stays as it was.
+    const { orders: _, ...old } = paid;
+    await ownerDb.tableSession.update({ where: { id: a.sessionId }, data: { bill_snapshot: old } });
+    assert.deepEqual((await get()).json().document, { ...old, orders: want });
+    assert.deepEqual((await ownerDb.tableSession.findUniqueOrThrow({ where: { id: a.sessionId } })).bill_snapshot, old);
+  });
+
+  it("wraps a long list to the receipt's width without splitting a number", () => {
+    const codes = Array.from({ length: 30 }, (_, i) => `A${i + 95}`);
+    const base = { kind: "bill", number: null, issued_at: new Date().toISOString(), table: "T1", lines: [], shop: { name: "S", tin: null, registered: false, prices_include_gst: true, gst_rate: "5", service_charge_rate: "0" }, taxable_net: "0", exempt_net: "0", subtotal: "0", service_charge: "0", service_charge_gst: "0", gst_total: "0", rounding: "0", total: "0", payment_method: null } as InvoiceDoc;
+    const text = layout({ ...base, orders: codes }).map((l) => l.text);
+    assert.ok(text.every((t) => t.length <= COLS), "nothing is wider than the paper");
+    assert.deepEqual(text.join(" ").match(/#A\d+/g), codes.map((c) => `#${c}`));
+    assert.ok(layout({ ...base, orders: ["A8"] }).some((l) => l.text === "Order: #A8"));
+  });
+});
+
 describe("closing a GST-registered table", () => {
   let table: { id: string; token: string };
   let sessionId: string;
@@ -120,6 +162,7 @@ describe("closing a GST-registered table", () => {
     assert.equal(doc.kind, "proforma");
     assert.equal(doc.number, null);
     assert.equal(doc.in_kitchen, 1);
+    assert.equal(doc.orders.length, 1, "the order still in the kitchen is not on this bill, so its number is not either");
     assert.equal(doc.total, "420.00", "only served lines are billed");
     const pdf = await app.inject({ method: "GET", url: `/staff/sessions/${sessionId}/bill.pdf`, headers: bearer(tok[G.shopId]!.worker) });
     assert.equal(pdf.headers["content-type"], "application/pdf");

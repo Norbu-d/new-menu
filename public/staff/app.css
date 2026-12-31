@@ -104,7 +104,7 @@ main{padding:10px 10px 20px}
 .card .tbl small{font:700 .78rem var(--font);letter-spacing:0;color:var(--muted);vertical-align:.35em}
 .multi{flex:none;background:var(--ink);color:#fff;border-radius:8px;padding:3px 8px;font-weight:700;font-size:.8rem;white-space:nowrap}
 .meta{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
-.oid{color:var(--muted);font-size:.78rem;font-weight:600;padding-right:8px}
+.oid{color:var(--ink);font-size:1.05rem;font-weight:800;padding-right:8px}
 .age{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:700;font-size:.88rem;padding:3px 8px;border-radius:8px}
 .age.slow{background:#FFF3E3;color:var(--prep-ink)}
 .age.late{color:#fff;background:var(--red);animation:blink 1.6s ease-in-out infinite}
@@ -137,7 +137,7 @@ button.line:active{background:var(--soft)}
 .dn .at{margin-left:auto;font-size:.8rem;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
 .dn .what{width:100%;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dn.fresh{animation:land .3s var(--ease) both}
-.code-s{color:var(--muted);font-size:.8rem}
+.code-s{color:var(--ink);font-size:.95rem;font-weight:800}
 
 /* PIN + setup: white card, a dark slab heading strip */
 .pin,.form{margin:4vh auto;background:#fff;border-radius:24px;padding:24px 20px;box-shadow:0 2px 4px rgba(20,20,23,.04),0 24px 60px rgba(20,20,23,.1);animation:rise .5s var(--ease) both}
@@ -173,6 +173,7 @@ main > .card{max-width:520px;margin:5vh auto}
 .bills{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.bills .cancel{flex:1!important;min-height:44px}
 .bills .card > .code{font:italic 900 1.6rem/1 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:10px 0 6px}
 .bills .age{color:var(--ink2);margin-left:auto}
+.onum{margin:4px 0 0;color:var(--muted);font-weight:600;overflow-wrap:anywhere}.onum b{color:var(--ink);font-size:1.15rem;font-weight:800}
 .bills .card.ready::before{background:var(--done)}.bills .card:not(.ready)::before{background:var(--prep)}
 .state{margin:0 0 8px;padding:6px 10px;border-radius:10px;font-weight:650;font-size:.88rem}
 .state.late{background:#FDECEC;color:#9B1C1F}.waits{grid-column:1/-1;margin:10px 4px 0;font:italic 900 1.2rem var(--display)}dialog .mv{margin:0 0 16px}dialog .pick{height:auto;padding:12px 18px;white-space:normal}

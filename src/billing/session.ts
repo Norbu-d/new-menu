@@ -30,14 +30,23 @@ type LoadedSession = NonNullable<Awaited<ReturnType<typeof loadSession>>>;
 const inKitchen = (s: LoadedSession) => s.orders.filter((o) => o.status === "pending" || o.status === "preparing").length;
 const servedLines = (s: LoadedSession) => s.orders.filter((o) => o.status === "served").flatMap((o) => o.items);
 
+/** The numbers guests and kitchen know the orders by, oldest first. Like the lines, only served orders: cancelled ones and ones still cooking are not on the bill. */
+const orderNumbers = (s: LoadedSession) =>
+  s.orders.filter((o) => o.status === "served").sort((a, b) => a.created_at.getTime() - b.created_at.getTime()).map((o) => o.short_code);
+
 /** The document for any session: frozen snapshot once paid, a live proforma while open. */
 function docFor(s: LoadedSession, shop: Shop): InvoiceDoc {
-  if (s.status === "paid" && s.bill_snapshot) return s.bill_snapshot as unknown as InvoiceDoc;
+  if (s.status === "paid" && s.bill_snapshot) {
+    const doc = s.bill_snapshot as unknown as InvoiceDoc;
+    // Bills issued before order numbers were printed: add them to the reprint only, never to the stored bill.
+    return doc.orders || doc.pickup || s.is_pickup ? doc : { ...doc, orders: orderNumbers(s) };
+  }
   if (s.status === "void") throw new AppError("SESSION_VOID", 409, "This table session was voided; there is no bill.");
   return buildDoc({
     kind: "proforma",
     shop,
     table: s.table.label,
+    orders: orderNumbers(s),
     bill: computeBill(servedLines(s), shop),
     number: null,
     issuedAt: new Date(),
@@ -98,6 +107,7 @@ export async function issueBill(
     shop,
     table: s.table.label,
     pickup,
+    orders: orderNumbers(s),
     bill,
     number: serial != null ? formatSerial(shop.invoice_prefix, serial) : null,
     issuedAt: now,

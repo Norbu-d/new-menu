@@ -48,8 +48,11 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
       : "";
   // On the menu it is one line (title, count, total) that opens on a tap, so the menu stays in view;
   // the total itself is never hidden. On the order status page it starts open.
+  // The order numbers are on that line too: a guest should never have to open anything to find theirs.
   const n = view.orders.length;
-  return `<details class="card bill"${opts.folded ? "" : " open"}><summary class="bh"><span class="bt"><b>Your table's bill so far</b><small>${n} ${n === 1 ? "order" : "orders"}${opts.folded ? " · tap to see them" : ""}</small></span><span class="num bs">${esc(formatNu(view.total))}</span><span class="chev" aria-hidden="true"></span></summary>${orders}
+  const live = view.orders.filter((o) => o.status !== "cancelled").map((o) => `#${esc(o.short_code)}`);
+  const which = live.length ? `${live.length === 1 ? "Order" : "Orders"} <span class="on">${live.join(", ")}</span>` : `${n} ${n === 1 ? "order" : "orders"}`;
+  return `<details class="card bill"${opts.folded ? "" : " open"}><summary class="bh"><span class="bt"><b>Your table's bill so far</b><small>${which}${opts.folded ? " · tap to see" : ""}</small></span><span class="num bs">${esc(formatNu(view.total))}</span><span class="chev" aria-hidden="true"></span></summary>${orders}
 <div class="tot">${shop.prices_include_gst ? "" : `<div class="tr muted"><span>Subtotal</span><span class="num">${esc(formatNu(view.subtotal))}</span></div>`}${gstRow}
 <div class="tr big"><span>Total so far</span><span class="num">${esc(formatNu(view.total))}</span></div></div>
 <p class="fine">Check this matches what you ordered. Cancelled orders and removed items are not charged. Any service charge is added at billing.</p></details>`;
@@ -152,7 +155,7 @@ export const MENU_CSS = `
 #none,.empty{text-align:center;color:var(--muted);padding:30px 0}
 .sent{background:#ECF7EF;border-color:#CDEBD5}.sent h2{color:#166534;margin:0 0 4px;font:800 1.05rem var(--display)}
 .bill{margin-top:12px;padding:12px 16px}.bh{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer;min-height:40px}.bh::-webkit-details-marker{display:none}
-.bt{flex:1;min-width:0;display:flex;flex-direction:column}.bt b{font:italic 900 1rem/1.2 var(--display)}.bt small{color:var(--muted);font-size:.8rem;font-weight:600}
+.bt{flex:1;min-width:0;display:flex;flex-direction:column}.bt b{font:italic 900 1rem/1.2 var(--display)}.bt small{color:var(--muted);font-size:.8rem;font-weight:600}.bt .on{color:var(--ink);font-weight:800;font-size:.95rem}
 .bs{font:800 1.05rem var(--display);white-space:nowrap}
 .chev{width:10px;height:10px;flex:none;border-right:2.5px solid var(--ink2);border-bottom:2.5px solid var(--ink2);transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s var(--ease)}
 .bill[open] .chev{transform:rotate(-135deg) translate(-2px,-2px)}.bill[open] .bh{margin-bottom:6px}

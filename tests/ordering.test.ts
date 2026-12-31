@@ -248,6 +248,8 @@ describe("customer status page + running total", () => {
 
     const menu = await app.inject({ method: "GET", url: menuUrl(S, t3.token) });
     assert.match(menu.body, /Your table's bill so far/, "running total is on the menu page itself, not behind a tap");
+    const line = /<summary class="bh">([\s\S]*?)<\/summary>/.exec(menu.body)![1]!;
+    assert.match(line, new RegExp(`#${a.short_code}\\b`), "so is the order number");
   });
 
   it("prices excluding GST add GST on top in the total", async () => {

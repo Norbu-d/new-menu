@@ -567,7 +567,8 @@
       if (s === waits[0]) wrap.appendChild(h("h2", { cls: "waits", text: "Waiting to pay" }));
       var busy = s.in_kitchen > 0, empty = Number(s.total_so_far) === 0;
       var c = h("article", { cls: "card" + (busy ? "" : empty ? "" : " ready") },
-        h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), h("span", { cls: "age", text: s.orders + " order" + (s.orders === 1 ? "" : "s") + (s.orders ? ": " + codes(s) : "") })),
+        h("div", { cls: "head" }, h("span", { cls: "tbl", text: "Table " + s.table }), s.orders ? null : h("span", { cls: "age", text: "0 orders" })),
+        s.orders ? h("p", { cls: "onum" }, s.orders === 1 ? "Order " : "Orders ", h("b", { text: codes(s) })) : null,
         h("p", { cls: "code", text: money(s.total_so_far) }),
         Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of " + money(s.service_charge) }) : null,
         busy ? h("p", { cls: "state wait", text: s.in_kitchen + " still in the kitchen. Serve or cancel before payment." })
