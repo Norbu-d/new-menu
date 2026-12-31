@@ -1,5 +1,6 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -269,6 +270,20 @@ describe("staff PWA shell", () => {
       const png = await app.inject({ method: "GET", url: icon });
       assert.equal(png.statusCode, 200, icon);
       assert.equal(png.headers["content-type"], "image/png");
+    }
+  });
+});
+
+describe("kitchen ticket layout", () => {
+  it("never pushes the quantity off the ticket: every .line padding leaves room for its hanging indent", () => {
+    const css = readFileSync(new URL("../public/staff/app.css", import.meta.url), "utf8");
+    const rules = [...css.matchAll(/([^{}]*\.line)\{([^{}]*)\}/g)].map((m) => m[2]!);
+    const indent = Number(/text-indent:-([\d.]+)em/.exec(rules.join(";"))![1]);
+    const paddings = rules.flatMap((r) => [...r.matchAll(/padding(-left)?:([^;]+)/g)].map((p) => p[2]!.trim().split(/\s+/)));
+    assert.ok(paddings.length >= 2, "the normal rule and the one for short screens");
+    for (const p of paddings) {
+      const left = p[3] ?? p[1] ?? p[0]!;
+      assert.ok(left.endsWith("em") && parseFloat(left) >= indent, `padding "${p.join(" ")}" leaves no room for the quantity`);
     }
   });
 });
