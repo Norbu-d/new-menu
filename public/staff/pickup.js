@@ -6,6 +6,8 @@ window.PickupBoard = function (k) {
   var h = k.h, busy = {}, did = {};
 
   function readyAt(o) { return o.pickup ? o.ready_at : k.pickup().table_calls[o.id]; }
+  /** A phone order of guests who eat in and have not arrived (D-38). */
+  function noTable(o) { return !!o.phone && o.phone.kind === "eat_in"; }
   function waitsForPayment(o) { return o.status === "pending" && o.pay_first && !o.paid; }
 
   // One request per ticket at a time. The next snapshot shows the result, on every tablet.
@@ -48,7 +50,8 @@ window.PickupBoard = function (k) {
     function shut() { d.close(); d.remove(); }
     function item(text, fn) { d.appendChild(h("button", { type: "button", text: text, on: { click: function () { shut(); fn(); } } })); }
     d.appendChild(h("h3", { text: o.name + ", #" + o.short_code }));
-    if (!o.paid) {
+    if (noTable(o)) d.appendChild(h("p", { cls: "muted", text: "They eat in, so they pay on their table's bill. Choose the table when they arrive." }));
+    else if (!o.paid) {
       if (!readyAt(o) && !waitsForPayment(o)) { item("Paid now: Cash", function () { pay(o, "cash"); }); item("Paid now: online", function () { pay(o, "online"); }); }
       item("Paid another way", function () { pay(o, "other"); });
     } else item("Open the receipt", function () { k.openDoc(o.session_id, "pdf"); });
@@ -62,7 +65,7 @@ window.PickupBoard = function (k) {
     function shut() { d.close(); d.remove(); }
     d.appendChild(h("h3", { text: "Cancel " + o.name + ", #" + o.short_code + "?" }));
     d.appendChild(h("p", { cls: "muted", text: "The name is free again at once. The owner sees every cancellation and its reason." }));
-    k.reasons(d, readyAt(o) ? ["Nobody came to collect it"] : ["Customer changed their mind", "Item out of stock", "Duplicate order"], "Cancel with this reason", function (r) {
+    k.reasons(d, o.phone ? ["Nobody came", "Caller cancelled", "Item out of stock"] : readyAt(o) ? ["Nobody came to collect it"] : ["Customer changed their mind", "Item out of stock", "Duplicate order"], "Cancel with this reason", function (r) {
       shut(); did[o.id] = 1;
       step(o, "cancel", { reason: r }, function () { o.status = "cancelled"; o.completed_at = new Date().toISOString(); });
     });
@@ -72,10 +75,10 @@ window.PickupBoard = function (k) {
 
   function card(o) {
     var ready = readyAt(o), wait = waitsForPayment(o);
-    var el = h("article", { cls: "card pk " + o.status + (k.fresh(o.id + ":" + o.status + (ready ? "r" : "")) ? " fresh" : "") },
-      h("div", { cls: "head" }, h("span", { cls: "kind", text: "Pickup" }), h("span", { cls: "oid", text: "#" + o.short_code }),
+    var el = h("article", { cls: "card pk " + (o.phone ? "ph " : "") + o.status + (k.fresh(o.id + ":" + o.status + (ready ? "r" : "")) ? " fresh" : "") },
+      h("div", { cls: "head" }, h("span", { cls: "kind", text: o.phone ? "Phone" : "Pickup" }), h("span", { cls: "oid", text: "#" + o.short_code }),
         h("span", { cls: "multi", hidden: "" }), h("span", { cls: "meta" }, h("span", { cls: "age" })), // app.js fills in the age
-        h("span", { cls: "tbl", text: o.name })));
+        h("span", { cls: "tbl", text: o.name })), o.phone ? k.phone().facts(o.phone) : null);
     var ul = h("ul", { cls: "items" });
     o.items.slice().sort(function (a, b) { return (a.drink ? 1 : 0) - (b.drink ? 1 : 0); }).forEach(function (i) {
       var gone = i.qty === 0;
@@ -84,11 +87,12 @@ window.PickupBoard = function (k) {
         i.note && !gone ? h("span", { cls: "n", text: i.note }) : null));
     });
     el.appendChild(ul);
-    el.appendChild(h("p", { cls: "paytag" + (o.paid ? " ok" : "") }, h("span", { text: o.refunded ? "Refunded: cancel it" : o.paid ? "Paid" : wait ? "Pays before cooking" : "Pays at pickup" }), h("span", { text: "Nu " + o.total.replace(/\.00$/, "") })));
+    el.appendChild(h("p", { cls: "paytag" + (o.paid ? " ok" : "") }, h("span", { text: o.refunded ? "Refunded: cancel it" : noTable(o) ? "No table yet" : o.paid ? "Paid" : wait ? "Pays before cooking" : "Pays at pickup" }), h("span", { text: "Nu " + o.total.replace(/\.00$/, "") })));
     if (!o.paid && (wait || ready)) el.appendChild(payButtons(o));
     var acts = h("div", { cls: "acts" });
     if (o.status === "pending" && !wait) acts.appendChild(btn(o, "go", "Accept", function () { step(o, "accept", null, function () { o.status = "preparing"; }); }));
-    if (o.status === "preparing" && !ready) acts.appendChild(btn(o, "call", "Ready", function () { setReady(o); }));
+    if (noTable(o)) acts.appendChild(btn(o, "serve", "They are here", function () { k.phone().seat(o); }));
+    else if (o.status === "preparing" && !ready) acts.appendChild(btn(o, "call", "Ready", function () { setReady(o); }));
     if (ready && o.paid) acts.appendChild(btn(o, "serve", "Collected", function () { step(o, "collect", null, function () { o.status = "served"; o.completed_at = new Date().toISOString(); }); }));
     if (ready) acts.appendChild(btn(o, "again", "Call again", function () { callAgain(o); }));
     acts.appendChild(h("button", { type: "button", cls: "more", "aria-label": "More for order " + o.short_code, text: "⋯", on: { click: function () { more(o); } } }));

@@ -178,7 +178,8 @@
     }));
     var F = s.features, feats = h("div", { cls: "feats" }, h("h3", { text: "Extra features" }),
       feature(s, "pickup", "Pickup orders", F.pickup, F.open_pickup ? F.open_pickup + " open now" : "One QR code, each guest orders with a name", again),
-      feature(s, "table_ring", "Ring for table guests", F.table_ring, "Staff tap Ready and the guest's phone rings", again));
+      feature(s, "table_ring", "Ring for table guests", F.table_ring, "Staff tap Ready and the guest's phone rings", again),
+      feature(s, "phone_orders", "Phone orders", F.phone_orders, F.waiting_phone ? F.waiting_phone + " waiting now" : "Staff save orders from callers for a later time", again));
     return h("section", { cls: "card" + (paused ? " paused" : ""), "data-shop": s.slug },
       h("div", { cls: "shop-h" }, h("h2", { text: s.name }), h("span", { cls: "pill " + st[1], text: st[0] })),
       h("dl", { cls: "shop-f" }, field("Owner", owner ? s.owners.map(function (o) { return o.email; }).join(", ") : "No owner login"), field("Link name", s.slug), field("Plan", PLAN[s.tier] || s.tier),
@@ -190,12 +191,14 @@
     var say = {
       pickup: ["Guests can scan one code, order with their name and collect at the counter. The owner then prints the poster and chooses when guests pay, under Settings. Tables keep working as before.",
         "New pickup orders stop now, and the printed code tells guests to order at the counter. No order is lost: " + (s.features.open_pickup ? orders(s.features.open_pickup) + " open now, and staff finish " + (s.features.open_pickup === 1 ? "it" : "them") + " on the board as usual." : "none is open now, and one that arrives in this moment stays on the board until staff finish it.")],
-      table_ring: ["Staff get a Ready button on table orders. The phone that ordered then rings until the food is collected.", "Staff go back to one Served button. A guest who is being called now is still called until staff finish that order."]
+      table_ring: ["Staff get a Ready button on table orders. The phone that ordered then rings until the food is collected.", "Staff go back to one Served button. A guest who is being called now is still called until staff finish that order."],
+      phone_orders: ["Staff get a Phone tab. They save a caller's order for a time, and the board rings before it has to be cooked. Guests can collect it or eat in.",
+        "Staff can no longer save new phone orders. " + (s.features.waiting_phone ? orders(s.features.waiting_phone) + " waiting now and can still be started or cancelled." : "None is waiting now.")]
     }[key];
     return h("div", { cls: "feat" }, h("div", null, h("b", { text: name }), h("small", { text: note })), h("span", { cls: "pill " + (on ? "served" : ""), text: on ? "On" : "Off" }),
       btn(on ? "Turn off" : "Turn on", "alt", function () {
         confirmStep((on ? "Turn off " : "Turn on ") + name.toLowerCase() + " at " + s.name + "?", say[on ? 1 : 0], on ? "Turn off" : "Turn on", function () { return api("PUT", "shops/" + s.id + "/features/" + key, { on: !on }); },
-          function (b) { toast(name + (b.on ? ": on at " : ": off at ") + s.name + "." + (!b.on && key === "pickup" && b.open_orders ? " " + orders(b.open_orders) + " still open for staff to finish." : "")); again(); });
+          function (b) { toast(name + (b.on ? ": on at " : ": off at ") + s.name + "." + (!b.on && key !== "table_ring" && b.open_orders ? " " + orders(b.open_orders) + " still open for staff to finish." : "")); again(); });
       }));
   }
 
@@ -231,7 +234,7 @@
   };
 
   // ---------- activity ----------
-  var FEAT = { pickup: "Pickup orders", table_ring: "Ring for table guests" };
+  var FEAT = { pickup: "Pickup orders", table_ring: "Ring for table guests", phone_orders: "Phone orders" };
   var ACT = { sign_in: "Signed in", wrong_code: "Wrong code typed", login_reset: "This login was reset", trust_laptop: "Trusted a laptop for 10 days", forget_laptops: "Forgot trusted laptops", change_password: "Changed the password of this login", feature_on: "Turned on a feature", feature_off: "Turned off a feature", reset_owner_password: "Reset the owner password", reset_staff_pin: "Reset the staff PIN", unlock_tablets: "Unlocked tablets", pause: "Paused", resume: "Resumed", change_plan: "Changed the plan", add_restaurant: "Added the restaurant" };
   function detail(a) {
     var d = a.detail || {};

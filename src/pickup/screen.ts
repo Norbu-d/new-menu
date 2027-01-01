@@ -56,7 +56,7 @@ export async function pickupScreenRoutes(app: FastifyInstance): Promise<void> {
     const { shop, settings } = found;
     const rows = await withTenant(shop.id, (tx) =>
       tx.order.findMany({
-        where: { status: "preparing", OR: [{ pickup: { isNot: null } }, { session: { is_pickup: false }, ...(settings.ring_tables ? {} : { call: { isNot: null } }) }] },
+        where: { status: "preparing", OR: [{ pickup: { isNot: null }, NOT: { phone: { kind: "eat_in" } } }, { session: { is_pickup: false }, ...(settings.ring_tables ? {} : { call: { isNot: null } }) }] },
         include: { pickup: true, call: true, table: { select: { label: true } } },
         orderBy: { accepted_at: "asc" },
         take: 80,

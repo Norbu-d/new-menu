@@ -42,6 +42,7 @@ if (!(await db.pickupSettings.findUnique({ where: { shop_id: shop.id } }))) {
   const token = () => randomBytes(12).toString("base64url");
   await db.pickupSettings.create({ data: { shop_id: shop.id, enabled: true, ring_tables: true, token: token(), screen_token: token() } });
 }
+await db.pickupSettings.update({ where: { shop_id: shop.id }, data: { phone_orders: true } });
 // The demo's super admin gets a new password and code key at every start; both are only on the links page.
 register();
 const { saveOperator } = await import("../src/admin/cli.ts");
@@ -73,7 +74,7 @@ const link = (href, title, text) => `<a href="${here}${href}" target="_blank"><b
 writeFileSync(new URL("index.html", import.meta.url), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pickup demo</title>
 <style>body{font:16px/1.5 "Segoe UI",system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#141417}a{display:block;padding:14px 18px;margin:10px 0;border:1px solid #ddd;border-radius:14px;text-decoration:none;color:inherit}a:hover{border-color:#E5252A}a b{display:block;font-size:1.1rem}a span,p{color:#555}code{background:#f3f3f5;padding:2px 6px;border-radius:6px}</style>
 <h1>Pickup demo</h1><p>Made-up restaurant and orders. Nothing here is online.</p>
-${link("/staff/", "1. Kitchen and counter board", "First time: sign in once with the owner details below, then PIN <code>4826</code>.")}
+${link("/staff/", "1. Kitchen and counter board", "First time: sign in once with the owner details below, then PIN <code>4826</code>. The Phone tab is for callers who order ahead.")}
 ${link(`/p/${SHOP}/screen/${s.screen_token}`, "2. Counter screen", "For a TV. It also shows the QR code to order.")}
 ${link(`/p/${SHOP}/${s.token}`, "3. Guest: pickup order", "Choose food, type a name, send, then tap Test the ring.")}
 ${link(`/m/${SHOP}/t/${t1.token}`, "4. Guest: table T1", "The normal table order. Here its phone rings too.")}

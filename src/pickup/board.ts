@@ -6,7 +6,7 @@ import { pickupSettings } from "./orders.js";
 const RECENT_MS = 3 * 3600 * 1000;
 
 /** The pickup part of the staff board. Null = nothing here is on or still open, and the board is as it always was. */
-export async function pickupBoard(tx: Tx, shopId: string) {
+export async function pickupBoard(tx: Tx, shopId: string, phone: boolean) {
   const settings = await pickupSettings(tx, shopId);
   if (!settings) return null;
   const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId } });
@@ -18,6 +18,7 @@ export async function pickupBoard(tx: Tx, shopId: string) {
       order: {
         include: {
           call: true,
+          phone: { select: { kind: true, phone: true, note: true, due_at: true } },
           session: { select: { status: true, total: true, credit_note: { select: { id: true } } } },
           items: { include: { item: { select: { category: true } } }, orderBy: { name_snapshot: "asc" } },
         },
@@ -26,7 +27,7 @@ export async function pickupBoard(tx: Tx, shopId: string) {
   });
   const tableCalls = await tx.orderCall.findMany({ where: { order: { status: "preparing", session: { is_pickup: false } } } });
   const open = tableCalls.length > 0 || rows.some((r) => r.order.status === "pending" || r.order.status === "preparing");
-  if (!settings.enabled && !settings.ring_tables && !open) return null;
+  if (!settings.enabled && !settings.ring_tables && !open && !phone) return null;
   return {
     pay_first: settings.pay_first,
     ring_tables: settings.ring_tables,
@@ -46,6 +47,8 @@ export async function pickupBoard(tx: Tx, shopId: string) {
         total: (paid ? o.session.total : computeBill(o.items, shop).total).toFixed(2),
         created_at: o.created_at.toISOString(),
         completed_at: o.completed_at?.toISOString() ?? null,
+        /** Taken on the phone (D-38). */
+        ...(o.phone ? { phone: { ...o.phone, due_at: o.phone.due_at.toISOString() } } : {}),
         ready_at: o.call?.ready_at.toISOString() ?? null,
         items: o.items.map((i) => ({ id: i.id, name_snapshot: i.name_snapshot, qty: i.qty, removed_qty: i.removed_qty, note: i.note, drink: DRINK_SECTION.test(i.item.category) })),
       };

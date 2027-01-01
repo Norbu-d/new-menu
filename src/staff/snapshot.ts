@@ -1,5 +1,6 @@
 import { withTenant } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
+import { phoneBoard } from "../phone/board.js";
 import { pickupBoard } from "../pickup/board.js";
 import { shopVersion } from "../events/bus.js";
 
@@ -25,6 +26,7 @@ export async function buildSnapshot(shopId: string) {
       take: 200,
       include: {
         table: { select: { label: true } },
+        phone: { select: { name: true, note: true } },
         items: {
           select: { id: true, name_snapshot: true, qty: true, removed_qty: true, note: true, item: { select: { category: true } } },
           orderBy: { name_snapshot: "asc" },
@@ -67,7 +69,8 @@ export async function buildSnapshot(shopId: string) {
       orderBy: [{ sort_order: "asc" }, { name: "asc" }],
       select: { id: true, name: true, category: true, available: true, price: true, stock_count: true },
     });
-    const pickup = await pickupBoard(tx, shopId); // null unless the shop has pickup orders (D-33)
+    const phone = await phoneBoard(tx, shopId); // null unless the shop takes phone orders (D-38)
+    const pickup = await pickupBoard(tx, shopId, !!phone); // null unless the shop has pickup orders (D-33)
     return {
       server_time: asOf,
       paused: shop.status === "suspended",
@@ -80,11 +83,13 @@ export async function buildSnapshot(shopId: string) {
         created_at: o.created_at.toISOString(),
         accepted_at: o.accepted_at?.toISOString() ?? null,
         completed_at: o.completed_at?.toISOString() ?? null,
+        ...(o.phone ? { phone: o.phone } : {}),
         items: o.items.map(({ item, ...i }) => ({ ...i, drink: DRINK_SECTION.test(item.category) })),
       })),
       sessions,
       menu: menu.map((m) => ({ ...m, price: m.price.toFixed(2), drink: DRINK_SECTION.test(m.category) })),
       ...(pickup ? { pickup } : {}),
+      ...(phone ? { phone } : {}),
     };
   });
 }

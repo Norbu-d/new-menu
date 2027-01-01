@@ -123,6 +123,14 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
         where: { status: "void", is_pickup: false, orders: { some: {} }, closed_at: { gte: r.start, lt: r.end } },
         select: { closed_at: true },
       });
+      // Phone orders nobody came for, or called off, before cooking started (D-38). Nothing was made, so they are
+      // not in the rates above. Later cancellations of a phone order are ordinary ones and are listed there.
+      const phone = await tx.phoneOrder.findMany({
+        where: { status: "cancelled", closed_at: { gte: r.start, lt: r.end } },
+        orderBy: { closed_at: "desc" },
+        take: 200,
+        select: { closed_at: true, due_at: true, name: true, items: true, cancel_reason: true },
+      });
       const nearClose = (t: Date) => lastPaid.some((l) => t <= l.last && l.last.getTime() - t.getTime() <= NEAR_CLOSE_MS);
 
       const total = staffRows.reduce((a, s) => ({ accepted: a.accepted + s.accepted, post: a.post + s.cancel_post + s.items_removed_post }), { accepted: 0, post: 0 });
@@ -134,6 +142,10 @@ export async function fraudRoutes(app: FastifyInstance): Promise<void> {
           after_accept_rate: s.accepted ? +((s.cancel_post + s.items_removed_post) / s.accepted).toFixed(4) : 0,
         })),
         cancellations_after_accept: afterAccept.map((c) => ({ ...c, at: c.at.toISOString(), value: money(c.value) })),
+        phone_cancelled: phone.map((p) => ({
+          at: p.closed_at!.toISOString(), due_at: p.due_at.toISOString(), name: p.name, reason: p.cancel_reason,
+          what: (p.items as { name: string; qty: number }[]).map((i) => `${i.qty} ${i.name}`).join(", "),
+        })),
         by_hour: byHour,
         near_close: {
           window_minutes: NEAR_CLOSE_MS / 60000,

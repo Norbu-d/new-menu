@@ -170,6 +170,7 @@
     }
     if (S.snap) ["orders", "sessions", "menu"].forEach(function (k) { keep(S.snap, s, k); });
     if (S.snap && S.snap.pickup && s.pickup) keep(S.snap.pickup, s.pickup, "orders");
+    if (S.snap && S.snap.phone && s.phone) keep(S.snap.phone, s.phone, "orders");
     S.snap = s; S.skew = Date.parse(s.server_time) - Date.now(); render(); alarm(); flush();
   }
 
@@ -233,7 +234,9 @@
   function allOrders(snap) {
     if (!snap.pickup) return snap.orders;
     snap.pickup.orders.forEach(function (o) { o.pickup = true; });
-    return snap.orders.concat(snap.pickup.orders).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); });
+    // A phone order (D-38) is a new ticket from the moment the kitchen has to know about it.
+    var phone = snap.phone && T ? T.due() : [];
+    return snap.orders.concat(snap.pickup.orders, phone).sort(function (a, b) { return a.created_at.localeCompare(b.created_at); });
   }
   function who(o) { return o.pickup ? o.name : "Table " + o.table; }
   // Make `parent` hold exactly `nodes`, in order, without touching the ones already in place.
@@ -246,10 +249,14 @@
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
     $("#paused").hidden = !S.snap.paused;
+    var tab = $("#tabs [data-tab=phone]"), calls = S.snap.phone ? T.count() : 0;
+    tab.hidden = !S.snap.phone; tab.textContent = calls ? "Phone " + calls : "Phone";
+    if (S.tab === "phone" && !S.snap.phone) S.tab = "orders";
     if (S.tab !== "orders") {
-      var sig = S.tab + JSON.stringify(S.tab === "bills" ? S.snap.sessions : [S.snap.menu, S.tab === "counter" ? [sale, S.snap.paused] : 0]);
+      var sig = S.tab + (S.tab === "phone" ? T.sig() : "") + JSON.stringify(S.tab === "bills" ? S.snap.sessions : [S.snap.menu, S.tab === "counter" ? [sale, S.snap.paused] : 0]);
       if (sig === drawnTab && app.firstChild) return;
       drawnTab = sig; board = null; clear(app);
+      if (S.tab === "phone") return T.render(app);
       return S.tab === "menu" ? renderMenu() : S.tab === "bills" ? renderBills() : renderCounter();
     }
     drawnTab = "";
@@ -324,7 +331,7 @@
     var e = effective(o), mine = o.pickup ? [] : ctx.perTable[o.session_id] || [];
     // A ticket also changes when the guest is called, while a pickup step is being sent, and when the ring is switched.
     var call = S.snap.pickup ? [P.readyAt(o), P.isBusy(o), S.snap.pickup.ring_tables] : 0;
-    var el = reuse("t" + o.id, o, JSON.stringify([o, e, call]), function () { return o.pickup ? P.card(o) : card(o); });
+    var el = reuse("t" + o.id, o, JSON.stringify([o, e, call, S.snap.phone ? T.isBusy(o) : 0]), function () { return o.phone_wait ? T.card(o) : o.pickup ? P.card(o) : card(o); });
     var many = el.querySelector(".multi"), nth = (mine.indexOf(o.id) + 1) + " of " + mine.length;
     many.hidden = mine.length < 2;
     if (many.textContent !== nth) { many.textContent = nth; many.title = "This table has " + mine.length + " tickets open"; }
@@ -360,6 +367,7 @@
       ul.appendChild(h("li", { cls: (i.drink ? "drink" : "food") + (gone ? " gone" : "") }, row, i.note && !gone ? h("span", { cls: "n", text: i.note }) : null));
     });
     el.appendChild(ul);
+    if (o.phone) el.appendChild(h("div", { cls: "ph-facts" }, h("b", { text: "Phone order, " + o.phone.name }), o.phone.note ? h("span", { cls: "n", text: o.phone.note }) : null));
     var acts = h("div", { cls: "acts" });
     if (st === "pending") acts.appendChild(h("button", { type: "button", cls: "go", text: "Accept", on: { click: function () { act(o, "preparing"); } } }));
     if (st === "preparing" && S.snap.pickup && (S.snap.pickup.ring_tables || P.readyAt(o)) && !e.queued) P.tableActs(o, acts, function () { act(o, "served"); });
@@ -713,19 +721,24 @@
     a.hidden = !late && S.tab === "orders";
     a.className = "banner " + (late ? "hot" : "calm");
     a.textContent = late
-      ? who(old) + " has waited " + m + " min. Accept or cancel it."
+      ? old.phone_wait ? "Phone order for " + old.name + " should be cooking. Start or cancel it." : who(old) + " has waited " + m + " min. Accept or cancel it."
       : list.length === 1 ? "1 new order" : list.length + " new orders";
     document.title = "(" + list.length + ") New order";
   }
   function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; rung = {}; $("#alert").hidden = true; document.title = "Order board"; }
 
   var P = window.PickupBoard && window.PickupBoard({ h: h, api: api, toast: toast, uuid: uuid, reasons: reasons, modal: modal, payOnline: payOnline, payBill: payBill, openDoc: openDoc, ageMin: ageMin, ageText: ageText, render: render,
-    pickup: function () { return S.snap && S.snap.pickup; }, fresh: function (key) { var f = seenReady && !seen[key]; seen[key] = 1; return f; } });
+    pickup: function () { return S.snap && S.snap.pickup; }, fresh: function (key) { var f = seenReady && !seen[key]; seen[key] = 1; return f; }, phone: function () { return T; } });
+  var T = window.PhoneBoard && window.PhoneBoard({ h: h, api: api, toast: toast, uuid: uuid, reasons: reasons, modal: modal, money: money, render: render, show: function () { goTab("phone"); },
+    now: function () { return Date.now() + (S.skew || 0); }, phone: function () { return S.snap && S.snap.phone; }, menu: function () { return S.snap.menu; },
+    billAt: function (tableId) { return S.snap.sessions.filter(function (s) { return s.table_id === tableId && !s.set_aside; })[0]; },
+    fresh: function (key) { var f = seenReady && !seen[key]; seen[key] = 1; return f; } });
 
   // ---------- chrome ----------
   document.querySelectorAll("#tabs [data-tab]").forEach(function (b) {
-    b.addEventListener("click", function () { S.tab = b.dataset.tab; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); }); render(); alarm(); });
+    b.addEventListener("click", function () { goTab(b.dataset.tab); });
   });
+  function goTab(name) { S.tab = name; document.querySelectorAll("#tabs [data-tab]").forEach(function (x) { x.classList.toggle("on", x.dataset.tab === name); }); render(); alarm(); }
   $("#logout").addEventListener("click", function () { req("POST", "/auth/logout").then(function () { showPin(); }); });
 
   // Full screen hides the browser's bars and the phone's own. It must start from a tap, and Android's back
@@ -772,7 +785,8 @@
   function topHeight() { document.documentElement.style.setProperty("--top", $("#top").offsetHeight + "px"); }
   window.addEventListener("resize", topHeight);
   drawFull();
-  setInterval(function () { if (S.tab === "orders") render(); }, 30000); // keep ages fresh
+  // Keeps ages fresh, and rings a phone order when its time comes, whichever tab is open.
+  setInterval(function () { if (S.tab === "orders" || S.tab === "phone") render(); if (S.snap && !$("#tabs").hidden) alarm(); }, 15000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/staff/sw.js", { scope: "/staff/" }).catch(function () {});
 
   refresh().then(function (ok) { if (ok) startBoard(); else showPin(); }).catch(function () { showPin("Offline. Connect to unlock."); });

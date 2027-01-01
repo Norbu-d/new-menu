@@ -124,6 +124,7 @@ model Shop {
   pickup_settings  PickupSettings?
   pickup_orders    PickupOrder[]
   order_calls      OrderCall[]
+  phone_orders     PhoneOrder[]
 
   @@map("shops")
 }
@@ -359,6 +360,7 @@ model Order {
   pickup   PickupOrder?
   call     OrderCall?
   push     OrderPush?
+  phone    PhoneOrder?
 
   @@unique([shop_id, id])
   @@unique([shop_id, client_ref])
@@ -602,6 +604,8 @@ model PickupSettings {
   pay_first    Boolean  @default(false)
   /// Also the operator's. true: table orders are called too. Staff tap Ready and the phone that ordered rings.
   ring_tables  Boolean  @default(false)
+  /// Also the operator's (D-38). true: staff can save orders taken on the phone.
+  phone_orders Boolean  @default(false)
   /// In the shop's one pickup QR code. A new token stops the old printout.
   token        String
   /// Opens the counter screen that shows the names.
@@ -633,6 +637,39 @@ model PickupOrder {
   @@index([shop_id, name_key])
   @@index([shop_id, customer_id])
   @@map("pickup_orders")
+}
+
+/// An order taken on the phone (D-38). It waits here, and becomes a normal order when staff start it.
+model PhoneOrder {
+  id            String    @id @db.Uuid
+  shop_id       String    @db.Uuid
+  /// collect | eat_in
+  kind          String
+  name          String
+  /// Erased 30 days after the order was started or cancelled.
+  phone         String?
+  note          String?
+  /// When the guest wants it, and when the kitchen is told.
+  due_at        DateTime  @db.Timestamptz(6)
+  ring_at       DateTime  @db.Timestamptz(6)
+  /// [{ item_id, name, qty, note }]. The price is the menu's when the order is started.
+  items         Json
+  /// waiting | started | cancelled
+  status        String    @default("waiting")
+  order_id      String?   @db.Uuid
+  cancel_reason String?
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  created_by    String?   @db.Uuid
+  device_id     String?   @db.Uuid
+  closed_at     DateTime? @db.Timestamptz(6)
+  closed_by     String?   @db.Uuid
+
+  shop  Shop   @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  order Order? @relation(fields: [shop_id, order_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@unique([shop_id, order_id])
+  @@index([shop_id, status, closed_at])
+  @@map("phone_orders")
 }
 
 /// "Come and get it": made when staff tap Ready, for a pickup order or (ring_tables) a table's order.

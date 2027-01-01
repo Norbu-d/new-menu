@@ -24,11 +24,11 @@ export const pickupSettings = (tx: Tx, shopId: string): Promise<PickupSettings |
 export const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
 /** Taken = on an order that is not yet collected or cancelled. Nothing has to release a name by hand. */
-const holder = (tx: Tx, key: string) =>
+export const holder = (tx: Tx, key: string) =>
   tx.pickupOrder.findFirst({ where: { name_key: key, order: { status: { in: ["pending", "preparing"] } } }, select: { customer_id: true } });
 
 const MAX_NAME = 20;
-async function freeName(tx: Tx, name: string): Promise<string> {
+export async function freeName(tx: Tx, name: string): Promise<string> {
   const base = name.replace(/[\s\d]+$/, "") || name;
   for (let n = 2; ; n++) {
     const tail = ` ${n}`;
@@ -37,7 +37,7 @@ async function freeName(tx: Tx, name: string): Promise<string> {
   }
 }
 
-async function pickupTable(tx: Tx, shopId: string): Promise<string> {
+export async function pickupTable(tx: Tx, shopId: string): Promise<string> {
   const found = await tx.table.findFirst({ where: { is_pickup: true }, select: { id: true } });
   if (found) return found.id;
   const taken = new Set((await tx.table.findMany({ select: { label: true } })).map((t) => t.label));

@@ -22,7 +22,7 @@ type Auth = ReturnType<typeof authOf>;
 
 async function lockOrder(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
-  const o = await tx.order.findUnique({ where: { id }, include: { session: { include: { credit_note: { select: { id: true } } } }, pickup: true, call: true, items: true } });
+  const o = await tx.order.findUnique({ where: { id }, include: { session: { include: { credit_note: { select: { id: true } } } }, pickup: true, call: true, items: true, phone: { select: { kind: true } } } });
   if (!o) throw notFound("Order");
   return o;
 }
@@ -30,6 +30,10 @@ type Locked = Awaited<ReturnType<typeof lockOrder>>;
 const pickupOf = (o: Locked) => {
   if (!o.pickup) throw notFound("Pickup order");
   return o.pickup;
+};
+/** Guests who ordered by phone to eat in have no bill of their own to pay or collect: first they get a table (D-38). */
+const needsTable = (o: Locked) => {
+  if (o.pickup && o.phone?.kind === "eat_in") throw new AppError("NEEDS_TABLE", 409, "These guests eat in. Choose their table first.");
 };
 const gone = (o: Locked) => new AppError("STALE", 409, `This order is already ${o.status === "served" ? "collected" : o.status}`);
 
@@ -73,6 +77,7 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
   app.post("/staff/orders/:id/ready", { preHandler: requireStaffEvenPaused }, async (req) => {
     const done = await step(req, "ready", async (tx, auth, o) => {
       if (o.call) return false;
+      needsTable(o);
       if (!o.pickup && !(await pickupSettings(tx, auth.shop_id))?.ring_tables) throw new AppError("RING_OFF", 409, "Calling guests is off for tables. Tap Served instead.");
       if (o.status === "pending") throw new AppError("NOT_ACCEPTED", 409, "Accept the order first.");
       if (o.status !== "preparing") throw gone(o);
@@ -102,6 +107,7 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
     let doc: InvoiceDoc | null = null;
     const out = await step(req, "paid", async (tx, auth, o) => {
       const p = pickupOf(o);
+      needsTable(o);
       if (o.session.status === "paid") {
         doc = o.session.bill_snapshot as unknown as InvoiceDoc;
         return false;

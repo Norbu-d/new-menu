@@ -12,7 +12,7 @@ import { fillShop, newPassword, newPin, OnboardError, validateShop } from "../on
 import { adminDb, adminDbError, adminOf, requireAdmin } from "./auth.js";
 
 /**
- * The operator's few powers (D-29): list, reset a login, add, pause, change plan, switch pickup and the table ring (D-34). Every one goes through
+ * The operator's few powers (D-29): list, reset a login, add, pause, change plan, switch pickup, the table ring and phone orders (D-34). Every one goes through
  * an admin_* database function that checks the session again and writes the action log in the same
  * transaction. New passwords and PINs are in one reply and nowhere else: never stored, logged or listed.
  */
@@ -38,8 +38,8 @@ type ShopRow = {
   owners: { id: string; email: string; name: string }[]; open_bills: number; locked_tablets: number; last_order_at: Date | null;
 };
 
-type FeatureRow = { shop_id: string; pickup: boolean; table_ring: boolean; open_pickup: number };
-const FeatureParams = z.object({ id: z.string().uuid(), feature: z.enum(["pickup", "table_ring"]) });
+type FeatureRow = { shop_id: string; pickup: boolean; table_ring: boolean; open_pickup: number; phone_orders: boolean; waiting_phone: number };
+const FeatureParams = z.object({ id: z.string().uuid(), feature: z.enum(["pickup", "table_ring", "phone_orders"]) });
 
 export async function adminShopRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requireAdmin };
@@ -49,7 +49,7 @@ export async function adminShopRoutes(app: FastifyInstance): Promise<void> {
     const shops = await adminDb(prisma.$queryRaw<ShopRow[]>`SELECT * FROM admin_shops(${a.sid}::uuid, ${a.hash})`);
     const on = await adminDb(prisma.$queryRaw<FeatureRow[]>`SELECT * FROM admin_features(${a.sid}::uuid, ${a.hash})`);
     const features = new Map(on.map(({ shop_id, ...f }) => [shop_id, f]));
-    return { base_url: config.PUBLIC_BASE_URL, shops: shops.map((s) => ({ ...s, features: features.get(s.id) ?? { pickup: false, table_ring: false, open_pickup: 0 } })) };
+    return { base_url: config.PUBLIC_BASE_URL, shops: shops.map((s) => ({ ...s, features: features.get(s.id) ?? { pickup: false, table_ring: false, open_pickup: 0, phone_orders: false, waiting_phone: 0 } })) };
   });
 
   app.get("/admin/api/actions", guard, async (req) => {

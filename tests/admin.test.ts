@@ -459,13 +459,13 @@ describe("what it can do", () => {
   it("switches pickup and the table ring for a restaurant, only on the full plan, and logs each change once", async () => {
     const put = (feature: string, on: boolean, id = S.shopId) => call("PUT", `shops/${id}/features/${feature}`, { on });
     const listed = async () => (await call("GET", "shops")).json().shops.find((x: { id: string }) => x.id === S.shopId).features;
-    assert.deepEqual(await listed(), { pickup: false, table_ring: false, open_pickup: 0 });
+    assert.deepEqual(await listed(), { pickup: false, table_ring: false, open_pickup: 0, phone_orders: false, waiting_phone: 0 });
     assert.equal((await put("pickup", true)).statusCode, 200);
     const one = await ownerDb.pickupSettings.findUniqueOrThrow({ where: { shop_id: S.shopId } });
     assert.match(one.token, /^[A-Za-z0-9_-]{16}$/);
     assert.notEqual(one.token, one.screen_token);
     assert.equal((await app.inject({ method: "GET", url: `/p/${S.slug}/${one.token}` })).statusCode, 200);
-    assert.deepEqual(await listed(), { pickup: true, table_ring: false, open_pickup: 0 });
+    assert.deepEqual(await listed(), { pickup: true, table_ring: false, open_pickup: 0, phone_orders: false, waiting_phone: 0 });
     assert.equal((await put("table_ring", true)).statusCode, 200);
     const n = () => ownerDb.operatorAction.count({ where: { target_shop_id: S.shopId, action: { startsWith: "feature_" } } });
     assert.equal(await n(), 2);
@@ -474,6 +474,10 @@ describe("what it can do", () => {
     await put("pickup", false);
     await put("pickup", true);
     assert.equal((await ownerDb.pickupSettings.findUniqueOrThrow({ where: { shop_id: S.shopId } })).token, one.token, "the printed code works again");
+    assert.equal((await put("phone_orders", true)).statusCode, 200);
+    assert.deepEqual((await lastAction()).detail, { feature: "phone_orders", open_orders: 0 });
+    assert.deepEqual(await listed(), { pickup: true, table_ring: true, open_pickup: (await listed()).open_pickup, phone_orders: true, waiting_phone: 0 });
+    assert.equal((await put("phone_orders", false)).json().on, false);
     for (const f of ["pickup", "table_ring"]) assert.equal((await put(f, false)).statusCode, 200);
     assert.deepEqual((await lastAction()).detail, { feature: "table_ring", open_orders: 0 });
     assert.equal((await put("everything", true)).statusCode, 400);

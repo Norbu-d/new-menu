@@ -11,6 +11,7 @@ export type ShopEvent =
   | { type: "order.called"; order_id: string }
   | { type: "session.updated"; session_id: string }
   | { type: "menu.updated"; item_id: string }
+  | { type: "phone.updated"; phone_order_id: string }
   | { type: "shop.updated" }
   | { type: "device.revoked"; device_id: string };
 

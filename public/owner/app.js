@@ -273,6 +273,8 @@
         }), "No cancellations in these dates.")));
       app.appendChild(card(cardHead("Every cancellation after accepting", "Whole orders, and dishes taken off an order."), table(["When", "Order", "What", "Table", "Value", "Staff", "Tablet", "Reason"],
         d.cancellations_after_accept.map(function (c) { return [time(c.at), c.short_code + (c.from_status === "served" ? " (was served)" : ""), c.kind === "items" ? c.item : "Whole order", c.table, nu(c.value), c.staff || "Unknown", c.device || "Owner browser", c.reason || ""]; }), "None in these dates.")));
+      if (d.phone_cancelled.length) app.appendChild(card(cardHead("Phone orders cancelled before cooking", "Nobody came, or the caller changed their mind. Nothing was cooked."), table(["When", "Name", "Ordered for", "What", "Reason"],
+        d.phone_cancelled.map(function (c) { return [time(c.at), c.name, time(c.due_at), c.what, c.reason || ""]; }), "")));
     });
   };
 

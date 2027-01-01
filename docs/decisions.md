@@ -277,3 +277,13 @@ staff can say it ("Guests left the table"), a phone that is new to an unpaid bil
 an order to another bill afterwards. Chose asking over always joining (wrong bill) or always splitting
 (friends would get many bills). Both answers look the same on the phone, so nobody is steered to the wrong
 one. A phone that already ordered is never asked. Moving keeps prices and dishes; an emptied bill is closed.
+
+**D-38 - An order taken on the phone waits in its own table and becomes an order when staff start it.** Clients
+asked Nidup how to handle guests who call ahead (1 January 2027). Chose a separate `phone_orders` row over an
+order with a future time, because revenue, stock, order numbers, bills and the cancellation report then need no
+new rule, and an older version of the app ignores what waits. Price and stock count when cooking starts. The
+board itself rings at `ring_at`, so no server timer is needed, but a tablet must be open, as for every order.
+Started, it is a pickup order (D-33) in the caller's name. Guests who eat in get a table on arrival: the order
+moves to that table's bill with the same question as D-37 when the table already has one. It is the operator's switch
+(D-34), off for every shop. Phone numbers are erased 30 days after the order ends. Advance payments are only a
+note for now, because a bill takes one payment.
