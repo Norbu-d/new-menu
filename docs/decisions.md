@@ -310,8 +310,15 @@ owner's settings show how each section was read. The owner switches it on; off f
 **D-42 - Every section is shown as a picture above the first page, and sizes share one card.** Nidup scanned a
 113-item menu as a guest and had to swipe through 16 food sections to reach the drinks (1 January 2027). Chose a
 picker of round pictures over only a better tab bar, because a guest can choose only from what is on screen. It
-shows from 5 sections; from 9 sections with both kinds it has a Food and a Drinks side (`drinks.ts` decides, by
-the section's name). A "Sections" button stays in the tab bar and opens the same picker as a sheet. The book
+shows on every menu with two sections or more, with a Food and a Drinks side where a menu has both (`drinks.ts`
+decides, by the section's name). It first started at 5 and 9 sections; Nidup wanted one look for all shops. A "Sections" button stays in the tab bar and opens the same picker as a sheet. The book
 (D-27) stays. Items whose names differ only by a known size word are one card with a row per size: they are still
 separate menu items, so prices, stock, orders and bills do not change. An item without a photo is a slim row
 instead of a large coloured tile, and photo cards fill up beside each other first.
+
+**D-43 - Staff close the shop by hand, and open it by hand.** Nidup wants a QR code to be useless once the shop
+has closed (1 January 2027). Chose one switch for the whole shop over opening hours, because small shops close
+when the last guest leaves, and over switching off each table. Guests see a closed page without the menu. A
+phone that already ordered still sees its bill. Only guests are stopped: staff finish open orders, take payment,
+phone orders and counter sales. The risk is forgetting to open again, so the board says "closed" on every tab, turns
+red after 5 hours, and asks at every unlock. It is separate from the operator's pause (`shops.status`).

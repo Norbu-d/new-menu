@@ -4,6 +4,7 @@ import { withTenant, type Tx } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError } from "../lib/errors.js";
 import { addOrder, loadOrderable, lockShopOrders, mergeLines } from "../orders/create.js";
+import { refuseIfClosed } from "../menu/closed.js";
 import type { PickupOrderBody } from "./schemas.js";
 
 /**
@@ -61,6 +62,7 @@ export async function placePickup(shop: Shop, payFirst: boolean, customerId: str
       const items = prior.items.map((i) => ({ item_id: i.item_id, qty: i.qty + i.removed_qty }));
       return { kind: "ok", created: false, public_id: prior.public_id, short_code: prior.short_code, order_id: prior.id, items };
     }
+    await refuseIfClosed(tx, shop.id);
     const key = nameKey(body.name);
     const other = await holder(tx, key);
     if (other) return { kind: "taken", suggestion: await freeName(tx, body.name), mine: other.customer_id === customerId };

@@ -24,6 +24,8 @@ export type TransitionBody = z.infer<typeof TransitionBody>;
 export const AvailabilityParams = z.object({ id: z.string().uuid() });
 export const AvailabilityBody = z.object({ available: z.boolean() });
 
+export const ClosedBody = z.object({ closed: z.boolean() });
+
 export const SseQuery = z.object({ ticket: z.string().min(20).max(1000) });
 
 export const RemoveLineParams = z.object({ id: z.string().uuid(), lineId: z.string().uuid() });

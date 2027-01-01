@@ -36,7 +36,7 @@ export async function buildSnapshot(shopId: string) {
       },
     });
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
-    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, drinks_first: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
+    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, closed_at: true, drinks_first: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
     const open = await tx.tableSession.findMany({
       where: { status: "open", is_pickup: false },
       orderBy: { opened_at: "asc" },
@@ -83,6 +83,7 @@ export async function buildSnapshot(shopId: string) {
       server_time: asOf,
       paused: shop.status === "suspended",
       drinks_first: shop.drinks_first,
+      closed_at: shop.closed_at?.toISOString() ?? null, // guests' QR codes are off since then (D-43)
       orders: orders.map((o) => ({
         id: o.id,
         short_code: o.short_code,

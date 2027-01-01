@@ -6,6 +6,7 @@ import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
 import { errorPage, esc, newNonce, sendPage } from "../lib/html.js";
 import { formatNu } from "../lib/money.js";
+import { isClosed } from "../menu/closed.js";
 import { MENU_CSS, renderBill } from "../menu/render.js";
 import { PublicIdParams } from "./schemas.js";
 import { loadSessionView } from "./sessionView.js";
@@ -96,7 +97,7 @@ export async function statusRoutes(app: FastifyInstance): Promise<void> {
 <main><section class="hero"><p class="kick">Table ${esc(order.table.label)}</p><h1 class="hl">Order <em>#${esc(order.short_code)}</em></h1><p class="hs">Say #${esc(order.short_code)} to the staff if you need to ask about it.</p></section>
 ${foodPart}${also}${ring?.top ?? ""}<section class="card track">${held ? `<p class="cx">Not started yet. The kitchen waits for you.</p>` : steps}${canCancel ? `<details class="undo"><summary>Changed your mind?</summary><p>You can cancel until the kitchen accepts the order.</p><button type="button" class="btn ghost" id="cx">Yes, cancel order #${esc(order.short_code)}</button><p class="err" id="cxe" role="alert"></p></details>` : ""}</section>
 ${renderBill(bill, shop, order.id)}
-${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p class="fine c">This page updates by itself.</p>` : `<p class="fine c">This bill is closed${order.session.status === "paid" ? ` and paid: ${esc(formatNu(order.session.total))}` : ""}.</p>`}
+${sessionOpen ? `${isClosed(shop) ? `<p class="more c">We are closed for new orders now.</p>` : `<a class="btn more" href="${esc(menuUrl)}">Order more</a>`}<p class="fine c">This page updates by itself.</p>` : `<p class="fine c">This bill is closed${order.session.status === "paid" ? ` and paid: ${esc(formatNu(order.session.total))}` : ""}.</p>`}
 <p class="net" id="net" role="status" hidden>No connection. Still trying to update.</p></main>${sessionOpen ? `<script nonce="__NONCE__">${STATUS_SCRIPT}</script>` : ""}${ring?.script ?? ""}`;
 
     const nonce = newNonce();

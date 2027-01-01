@@ -7,4 +7,5 @@ Status: built on branch `find-items`, from 3183a59. Not live. Waits for Nidup's 
 - `src/menu/drinks.ts`: shared with the drinks-first branch; take that branch's version when merging.
 - `src/menu/render.ts`, `src/menu/bookScript.ts`: cards, rows, and opening a section from the picker.
 - `src/media/images.ts`: a 160 px copy for the round pictures.
+- Shows on every menu with two sections or more, so all shops look the same.
 - Merging with drinks-first: `data-k` goes on the element that carries `data-id` (the size row, not the card).

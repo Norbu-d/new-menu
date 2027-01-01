@@ -7,6 +7,7 @@ import { limitView } from "../lib/ratelimit.js";
 import { isHeld } from "../orders/drinksFirst.js";
 import { loadSessionView } from "../orders/sessionView.js";
 import { billToShow } from "../orders/tableBill.js";
+import { closedPage, isClosed } from "./closed.js";
 import { ensureCustomerId, findShopBySlug } from "./context.js";
 import { renderMenu } from "./render.js";
 import { MenuParams } from "./schemas.js";
@@ -69,6 +70,19 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
 
     const customerId = ensureCustomerId(req, reply);
     limitView({ deviceId: customerId, ip: req.ip });
+
+    if (isClosed(shop)) {
+      const found = await withTenant(shop.id, async (tx) => {
+        const table = await tx.table.findUnique({ where: { shop_id_token: { shop_id: shop.id, token: params.data.token } } });
+        if (!table || !table.active) return null;
+        const open = await billToShow(tx, table.id, customerId);
+        const bill = open ? await loadSessionView(tx, open, shop.prices_include_gst) : null;
+        // Only to a phone that ordered on it: a bill left open overnight is not for whoever scans next.
+        return { bill: bill?.orders.some((o) => o.customer_id === customerId) ? bill : null };
+      });
+      if (!found) return errorPage(reply, 404, "Table not found", "This QR code is no longer in use. Please ask the staff.");
+      return closedPage(reply, { shop, href: req.url, bill: found.bill });
+    }
 
     const data = await withTenant(shop.id, async (tx) => {
       const table = await tx.table.findUnique({ where: { shop_id_token: { shop_id: shop.id, token: params.data.token } } });

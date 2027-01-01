@@ -56,6 +56,7 @@
 | 20 | Phone orders | BUILT on `phone-orders`, not live | `docs/phases/phase-20-phone-orders.md` | `src/phone/*`, `public/staff/phone.js` |
 | 21 | One bill, several payments | BUILT on `shared-payments`, not live | `docs/phases/phase-21-shared-payments.md` | `src/billing/payments.ts` |
 | 23 | Drinks first, food later | BUILT on `drinks-first`, not live | `docs/phases/phase-23-drinks-first.md` | `src/orders/drinksFirst.ts` |
+| 25 | Close the shop: QR codes off until staff open again | BUILT on `close-shop`, not live | `docs/phases/phase-25-close-shop.md` | `src/menu/closed.ts`, `src/staff/shop.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

@@ -12,6 +12,7 @@ import { boardRoutes } from "./staff/board.js";
 import { lineRoutes } from "./staff/lines.js";
 import { counterRoutes } from "./staff/counter.js";
 import { staffMenuRoutes } from "./staff/menu.js";
+import { staffShopRoutes } from "./staff/shop.js";
 import { staffUiRoutes } from "./staff/ui.js";
 import { billingRoutes } from "./billing/session.js";
 import { splitRoutes } from "./billing/split.js";
@@ -72,6 +73,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(boardRoutes);
   await app.register(lineRoutes);
   await app.register(staffMenuRoutes);
+  await app.register(staffShopRoutes);
   await app.register(counterRoutes);
   await app.register(sseRoutes, opts.sse ?? {});
   await app.register(staffUiRoutes);
