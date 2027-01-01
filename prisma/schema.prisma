@@ -119,6 +119,7 @@ model Shop {
   reconciliations  DayReconciliation[]
   subscriptions    Subscription[]
   payments         Payment[]
+  bill_payments    BillPayment[]
   operator_actions OperatorAction[]
   stock_changes    StockChange[]
   pickup_settings  PickupSettings?
@@ -322,6 +323,8 @@ model TableSession {
   closed_by_user User?       @relation(fields: [shop_id, closed_by], references: [shop_id, id], onDelete: Restrict)
   orders         Order[]
   credit_note    CreditNote?
+  /// Only when the bill was paid in parts; payment_method is then "other" if the parts differ.
+  part_payments  BillPayment[]
 
   @@unique([shop_id, id])
   @@unique([shop_id, invoice_serial])
@@ -500,6 +503,29 @@ model CreditNote {
   @@unique([shop_id, serial])
   @@index([shop_id, issued_at])
   @@map("credit_notes")
+}
+
+// ─── bill_payments (Phase 21) ────────────────────────────────────────────────
+// Payments of a bill paid in parts (D-39). Empty for a bill paid in one go. Never deleted: taking one off marks it.
+
+model BillPayment {
+  id             String        @id @db.Uuid
+  shop_id        String        @db.Uuid
+  session_id     String        @db.Uuid
+  amount         Decimal       @db.Decimal(12, 2)
+  payment_method PaymentMethod
+  payment_app    String?
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  created_by     String        @db.Uuid
+  device_id      String?       @db.Uuid
+  removed_at     DateTime?     @db.Timestamptz(6)
+  removed_by     String?       @db.Uuid
+
+  shop    Shop         @relation(fields: [shop_id], references: [id], onDelete: Restrict)
+  session TableSession @relation(fields: [shop_id, session_id], references: [shop_id, id], onDelete: Restrict)
+
+  @@index([shop_id, session_id])
+  @@map("bill_payments")
 }
 
 // ─── day_reconciliations (Phase 6) ───────────────────────────────────────────

@@ -14,6 +14,7 @@ import { staffMenuRoutes } from "./staff/menu.js";
 import { staffUiRoutes } from "./staff/ui.js";
 import { billingRoutes } from "./billing/session.js";
 import { splitRoutes } from "./billing/split.js";
+import { paymentRoutes } from "./billing/payments.js";
 import { ownerRoutes } from "./owner/index.js";
 import { adminRoutes } from "./admin/index.js";
 import { phoneRoutes } from "./phone/routes.js";
@@ -74,6 +75,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(staffUiRoutes);
   await app.register(billingRoutes);
   await app.register(splitRoutes);
+  await app.register(paymentRoutes);
   await app.register(ownerRoutes);
   await app.register(adminRoutes);
   await app.register(pickupRoutes);

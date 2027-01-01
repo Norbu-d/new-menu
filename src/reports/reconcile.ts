@@ -38,17 +38,25 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
 
   const paid = await tx.tableSession.groupBy({
     by: ["payment_method", "payment_app"],
-    where: { status: "paid", paid_at: { gte: start, lt: end } },
+    where: { status: "paid", paid_at: { gte: start, lt: end }, part_payments: { none: { removed_at: null } } },
     _sum: { total: true },
     _count: true,
   });
+  // Bills paid in parts (D-39) count by what each payment was, on the day the bill closed like any other.
+  // `open`: money already taken today for a bill not finished yet. It is in the drawer or the bank, so it
+  // belongs in what those should hold, but the food is still under unbilled.
+  const partSums = (session: Prisma.TableSessionWhereInput, created_at?: Prisma.DateTimeFilter) =>
+    tx.billPayment.groupBy({ by: ["payment_method", "payment_app"], where: { removed_at: null, created_at, session }, _sum: { amount: true } });
+  const shared = { status: "paid" as const, paid_at: { gte: start, lt: end }, part_payments: { some: { removed_at: null } } };
+  const parts = await partSums(shared);
+  const openParts = await partSums({ status: "open" }, { gte: start, lt: end });
   const byMethod = { cash: ZERO, online: ZERO, other: ZERO };
   // Online bills per bank app, so each bank statement can be checked on its own.
   const byApp = new Map<string, Prisma.Decimal>();
-  let bills = 0;
-  for (const p of paid) {
-    const sum = p._sum.total ?? ZERO;
-    bills += p._count;
+  const bills = paid.reduce((n, p) => n + p._count, 0) + (await tx.tableSession.count({ where: shared }));
+  const rows = [...paid.map((p) => ({ ...p, sum: p._sum.total })), ...parts.map((p) => ({ ...p, sum: p._sum.amount }))];
+  for (const p of rows) {
+    const sum = p.sum ?? ZERO;
     if (!p.payment_method) continue;
     // A legacy "mbob" row (closed before the backfill) is an online payment made with mBoB.
     const online = p.payment_method === "online" || p.payment_method === "mbob";
@@ -59,6 +67,8 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
       byApp.set(app, (byApp.get(app) ?? ZERO).add(sum));
     }
   }
+  const openCash = openParts.reduce((a, p) => (p.payment_method === "cash" ? a.add(p._sum.amount ?? ZERO) : a), ZERO);
+  const openBank = openParts.reduce((a, p) => (p.payment_method === "cash" ? a : a.add(p._sum.amount ?? ZERO)), ZERO);
   const billed = byMethod.cash.add(byMethod.online).add(byMethod.other);
   const onlineApps = [...byApp.entries()]
     .map(([app, total]) => ({ app: app || null, label: appLabel(app) ?? "Online", total: money(total) }))
@@ -98,7 +108,7 @@ export async function reconcileDay(tx: Tx, shop: Shop, date: string) {
     counter_sales: { bills: counter._count, total: money(counter._sum.total) },
     credit_notes: money(credited),
     unbilled_served: { value: money(unbilled), tables: unbilledRow?.tables ?? 0 },
-    expected: { cash: money(byMethod.cash), bank: money(byMethod.online.add(byMethod.other)) },
+    expected: { cash: money(byMethod.cash.add(openCash)), bank: money(byMethod.online.add(byMethod.other).add(openBank)) },
     received: {
       cash_declared: rec?.cash_declared != null ? money(rec.cash_declared) : null,
       cash_declared_by: rec?.cash_by?.name ?? null,

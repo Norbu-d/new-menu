@@ -287,3 +287,12 @@ Started, it is a pickup order (D-33) in the caller's name. Guests who eat in get
 moves to that table's bill with the same question as D-37 when the table already has one. It is the operator's switch
 (D-34), off for every shop. Phone numbers are erased 30 days after the order ends. Advance payments are only a
 note for now, because a bill takes one payment.
+
+**D-39 - One bill can take several payments.** Clients asked Nidup about guests who pay half in cash and half
+online, and friends who each pay their own way (1 January 2027). Chose payments added to one bill until nothing is
+left over several bills, because the guest gets one receipt and one invoice number, and staff can type any share.
+Splitting by dish was offered and left out: more taps for the same result. Rows in `bill_payments` exist only for
+a bill paid in parts; its own method is then "other" unless every part was paid the same way, so an older version of
+the app still counts the full amount. A payment taken off stays on record, marked with who and when. The last
+payment closes the bill. Payment starts once everything is served, like before. Counter sales and pickup still take
+one payment, and advance money for phone orders is still a note (D-38).

@@ -264,3 +264,15 @@ dialog .danger{background:var(--ink);color:#fff;text-align:center}
 .tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:12px 0;max-height:50vh;overflow:auto}
 .tables button{margin:0;padding:8px 4px;text-align:center;min-height:60px}.tables small{display:block;color:var(--muted);font-weight:600}.tables .used{background:#FFF3E3}.tables .used small{color:var(--prep-ink)}
 @media(max-width:480px){#tabs:has([data-tab=phone]:not([hidden])){gap:2px}#tabs:has([data-tab=phone]:not([hidden])) button{padding:10px 2px;font-size:.84rem;white-space:nowrap}}
+
+/* one bill, several payments (D-39) */
+.parts{max-width:460px}.parts ul{list-style:none;margin:10px 0 0;padding:0}
+.parts li{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1px solid var(--line)}.parts li span{flex:1}
+.parts li button{width:auto;min-height:44px;margin:0;padding:0 10px;background:none;color:var(--muted);text-decoration:underline}
+.parts .due{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0;font-size:1.05rem}.parts .due b{font-size:1.7rem;font-variant-numeric:tabular-nums}
+.parts .lbl{margin:12px 0 6px;font-weight:650}.parts .muted{margin:6px 0;line-height:1.4}
+.parts .seg{display:flex;gap:6px}.parts .seg button{margin:0;padding:0;text-align:center;font-weight:700}.parts .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.parts .amt{display:flex;align-items:center;gap:12px;margin-top:14px;font-weight:650}.parts .amt span{flex:1}
+.parts .amt input{width:46%;min-height:54px;font:inherit;font-size:1.35rem;font-weight:700;text-align:right;padding:0 14px;border:2px solid var(--line);border-radius:14px;outline:none}.parts .amt input:focus{border-color:var(--red)}
+.parts .err{margin:6px 0;min-height:1.2em}.parts .how{display:flex;gap:8px}.parts .how button{margin:0;flex:1;text-align:center;font-weight:700;min-height:54px}.parts .how .go{background:var(--red);color:#fff}
+.parts .later{text-align:center;margin-bottom:0}.parts button:disabled{opacity:.45}

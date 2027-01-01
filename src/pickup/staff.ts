@@ -117,7 +117,7 @@ export async function pickupStaffRoutes(app: FastifyInstance): Promise<void> {
       if (!total.equals(b.expected_total)) throw new AppError("PRICE_CHANGED", 409, `The total is now Nu ${total.toFixed(2)}. Check it with the guest and take payment again.`);
       const collected = o.status === "preparing" && !!o.call;
       if (collected) await move(tx, auth, o, "served");
-      doc = await issueBill(tx, auth, o.session_id, b, `#${o.short_code} ${p.name}`);
+      doc = await issueBill(tx, auth, o.session_id, b, { pickup: `#${o.short_code} ${p.name}` });
       return { collected };
     });
     return { document: doc, collected: out ? out.collected : false, replay: !out };

@@ -1,5 +1,6 @@
 import { withTenant } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
+import { paidSum, paymentView } from "../billing/payments.js";
 import { phoneBoard } from "../phone/board.js";
 import { pickupBoard } from "../pickup/board.js";
 import { shopVersion } from "../events/bus.js";
@@ -40,6 +41,7 @@ export async function buildSnapshot(shopId: string) {
       orderBy: { opened_at: "asc" },
       include: {
         table: { select: { label: true } },
+        part_payments: { where: { removed_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         orders: { orderBy: { created_at: "asc" }, select: { id: true, short_code: true, status: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
       },
     });
@@ -61,6 +63,9 @@ export async function buildSnapshot(shopId: string) {
         orders: live.length,
         in_kitchen: live.filter((o) => o.status === "pending" || o.status === "preparing").length,
         total_so_far: bill.total.toFixed(2),
+        /** Paid in parts (D-39): what is still to pay, below zero if a dish came off after the guests paid. */
+        due: bill.total.sub(paidSum(s.part_payments)).toFixed(2),
+        payments: s.part_payments.map(paymentView),
         service_charge: bill.service_charge.toFixed(2),
       };
     });

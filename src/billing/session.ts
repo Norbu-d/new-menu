@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Prisma, Shop } from "@prisma/client";
 import { authOf, requireOwner, requireStaffEvenPaused } from "../auth/guard.js";
@@ -8,6 +9,8 @@ import { buildDoc, creditNoteDoc, type InvoiceDoc } from "../invoices/document.j
 import { renderEscPos, renderPdf } from "../invoices/render.js";
 import { formatSerial, nextSerial } from "../invoices/serial.js";
 import { computeBill } from "./compute.js";
+import { activePayments, paidSum } from "./payments.js";
+import { paidByLabel } from "./paymentApps.js";
 import { CloseBody, CreditNoteBody, SessionParams, VoidBody } from "./schemas.js";
 
 /**
@@ -22,7 +25,7 @@ const lockSession = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM table_se
 async function loadSession(tx: Tx, id: string) {
   return tx.tableSession.findUnique({
     where: { id },
-    include: { table: { select: { label: true } }, orders: { include: { items: true } }, credit_note: true },
+    include: { table: { select: { label: true } }, orders: { include: { items: true } }, credit_note: true, part_payments: { where: { removed_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] } },
   });
 }
 type LoadedSession = NonNullable<Awaited<ReturnType<typeof loadSession>>>;
@@ -51,6 +54,7 @@ function docFor(s: LoadedSession, shop: Shop): InvoiceDoc {
     number: null,
     issuedAt: new Date(),
     paymentMethod: null,
+    payments: s.part_payments,
     inKitchen: inKitchen(s),
   });
 }
@@ -76,17 +80,8 @@ function sendDoc(reply: FastifyReply, doc: InvoiceDoc, format: "json" | "pdf" | 
   return { document: doc };
 }
 
-/**
- * Settle one open bill inside the caller's transaction: totals, the next gapless serial, the frozen
- * document. Used by the Bills screen and by counter sales (src/staff/counter.ts).
- */
-export async function issueBill(
-  tx: Tx, auth: { shop_id: string; user_id: string }, id: string,
-  { payment_method, payment_app }: Pick<CloseBody, "payment_method" | "payment_app">,
-  /** A pickup order (D-33) may be paid before it is served; its receipt names the guest instead of a table. */
-  pickup?: string,
-): Promise<InvoiceDoc> {
-  await lockSession(tx, id);
+/** An open bill that can be paid now, and what it comes to. Refuses while food is in the kitchen. */
+export async function billToPay(tx: Tx, shopId: string, id: string, pickup?: string) {
   const s = await loadSession(tx, id);
   if (!s) throw notFound("Session");
   if (s.status !== "open") throw new AppError("ALREADY_CLOSED", 409, "This bill is already closed");
@@ -95,11 +90,39 @@ export async function issueBill(
   const lines = pickup ? s.orders.filter((o) => o.status !== "cancelled").flatMap((o) => o.items) : servedLines(s);
   if (!lines.length) throw new AppError("NOTHING_TO_BILL", 409, "Nothing was served on this table. Void the session instead.");
 
-  const shop = await tx.shop.findUniqueOrThrow({ where: { id: auth.shop_id } });
+  const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId } });
   if (shop.gst_registered && !shop.tin) {
     throw new AppError("TIN_MISSING", 409, "The shop is GST-registered but has no TIN. The owner must add it before tax invoices can be issued.");
   }
-  const bill = computeBill(lines, shop);
+  return { s, shop, bill: computeBill(lines, shop) };
+}
+
+/**
+ * Settle one open bill inside the caller's transaction: totals, the next gapless serial, the frozen
+ * document. Used by the Bills screen and by counter sales (src/staff/counter.ts).
+ * If part was paid already (D-39), the method given here paid the rest. If nothing is left, it is not used.
+ */
+export async function issueBill(
+  tx: Tx, auth: { shop_id: string; user_id: string; device_id?: string | null }, id: string,
+  last: Pick<CloseBody, "payment_method" | "payment_app"> & { due?: string },
+  /** A pickup order (D-33) may be paid before it is served; its receipt names the guest instead of a table. */
+  { pickup, paymentId }: { pickup?: string; paymentId?: string } = {},
+): Promise<InvoiceDoc> {
+  await lockSession(tx, id);
+  const { s, shop, bill } = await billToPay(tx, auth.shop_id, id, pickup);
+  const due = bill.total.sub(paidSum(s.part_payments));
+  if (last.due != null && !due.equals(last.due)) throw new AppError("DUE_CHANGED", 409, `The amount left to pay is now Nu ${due.toFixed(2)}. Check the bill and try again.`);
+  if (due.isNegative()) throw new AppError("OVERPAID", 409, `Nu ${due.neg().toFixed(2)} too much was paid. Give it back and take that payment off the bill first.`);
+  const parts = paymentId != null || s.part_payments.length > 0;
+  if (parts && !due.isZero()) {
+    await tx.billPayment.create({
+      data: { id: paymentId ?? randomUUID(), shop_id: auth.shop_id, session_id: id, amount: due, payment_method: last.payment_method, payment_app: last.payment_app, created_by: auth.user_id, device_id: auth.device_id },
+    });
+  }
+  const payments = parts ? await activePayments(tx, id) : [];
+  // The bill's own method still says how it was paid when every part was paid the same way.
+  const same = new Set(payments.map((p) => paidByLabel(p.payment_method, p.payment_app))).size === 1;
+  const { payment_method, payment_app } = !parts ? last : same ? payments[0]! : { payment_method: "other" as const, payment_app: null };
   const serial = shop.gst_registered ? await nextSerial(tx, auth.shop_id, "invoice") : null;
   const now = new Date();
   const issued = buildDoc({
@@ -113,6 +136,7 @@ export async function issueBill(
     issuedAt: now,
     paymentMethod: payment_method,
     paymentApp: payment_app,
+    payments,
   });
   await tx.tableSession.update({
     where: { id },
@@ -167,12 +191,12 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   app.post("/staff/sessions/:id/close", { preHandler: requireStaffEvenPaused }, async (req) => {
     const auth = authOf(req);
     const { id } = SessionParams.parse(req.params);
-    const { payment_method, payment_app } = CloseBody.parse(req.body);
+    const pay = CloseBody.parse(req.body);
 
-    const doc = await withTenant(auth.shop_id, (tx) => issueBill(tx, auth, id, { payment_method, payment_app }));
+    const doc = await withTenant(auth.shop_id, (tx) => issueBill(tx, auth, id, pay));
 
     publish(auth.shop_id, { type: "session.updated", session_id: id });
-    req.log.info({ session_id: id, number: doc.number, total: doc.total, payment_method, payment_app, device_id: auth.device_id }, "session closed");
+    req.log.info({ session_id: id, number: doc.number, total: doc.total, payment_method: doc.payment_method, payment_app: doc.payment_app, device_id: auth.device_id }, "session closed");
     return { document: doc };
   });
 
@@ -187,6 +211,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       if (!s) throw notFound("Session");
       if (s.status !== "open") throw new AppError("ALREADY_CLOSED", 409, "This session is already closed");
       if (inKitchen(s)) throw new AppError("ORDERS_IN_PROGRESS", 409, "Orders are still in the kitchen.");
+      if (s.part_payments.length) throw new AppError("HAS_PAYMENTS", 409, "Money was taken for this bill. Give it back and take the payment off first.");
       if (servedLines(s).length) throw new AppError("HAS_SERVED_ITEMS", 409, "Food was served on this table. Close the bill instead.");
       await tx.tableSession.update({ where: { id }, data: { status: "void", closed_at: new Date(), closed_by: auth.user_id } });
     });
