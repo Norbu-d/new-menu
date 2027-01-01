@@ -78,6 +78,9 @@ export async function splitRoutes(app: FastifyInstance): Promise<void> {
       await tx.order.update({ where: { id }, data: { session_id: dest } });
 
       if (!staying) {
+        if (await tx.billPayment.count({ where: { session_id: from, removed_at: null } })) {
+          throw new AppError("HAS_PAYMENTS", 409, "Part of this bill is already paid. Take the payment off first, then move the order.");
+        }
         // Nothing left to pay on the bill it came from. If that was the table's current bill, the guests
         // turned out to be one party after all, so the bill they are on becomes the current one again.
         await tx.tableSession.update({ where: { id: from }, data: { status: "void", closed_at: new Date(), closed_by: auth.user_id } });

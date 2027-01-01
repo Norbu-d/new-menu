@@ -66,6 +66,13 @@ main{padding:10px 10px 20px}
 .kds{display:flex;gap:10px;align-items:flex-start}
 .lane{flex:1 1 0;min-width:250px}
 .lane{background:#EDEDF1;border-radius:20px;padding:8px;min-height:120px}
+.later{margin:0 0 10px;padding:8px 10px 10px;border-radius:16px;background:#FFF6E8}.later h2{display:flex;align-items:center;gap:8px;margin:2px 4px 8px;font:italic 900 1.05rem var(--display);letter-spacing:-.015em}.later .cnt{margin-left:0;background:var(--prep);color:#fff}
+/* One row that scrolls sideways, so waiting food never pushes the new orders off the screen. */
+.later-body{display:grid;gap:8px;grid-auto-flow:column;grid-auto-columns:min(86%,320px);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:2px}.lt .go{background:var(--ink);box-shadow:none}
+.lt{background:#fff;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.lt.ask{box-shadow:inset 0 0 0 2px var(--prep)}
+.lt-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}.lt-head b{font:800 1.1rem var(--display)}.lt-st{margin-left:auto;color:var(--ink2);font-size:.85rem;font-weight:600}.lt.ask .lt-st{color:var(--prep-ink)}
+.lt-items{display:flex;flex-wrap:wrap;gap:6px}.lt-items button{border:0;border-radius:10px;background:var(--soft);padding:6px 10px;min-height:40px;font-weight:600;text-align:left;color:var(--ink)}.lt .acts{margin-top:auto}
+.waits-note{margin:8px 0 0;padding:7px 10px;border-radius:10px;background:#FFF6E8;color:var(--prep-ink);font-weight:650;font-size:.88rem}
 .lane h2{display:flex;align-items:center;gap:8px;margin:4px 6px 10px;font:italic 900 1.05rem var(--display);letter-spacing:-.015em}
 .lane h2::before{content:"";width:10px;height:10px;border-radius:3px;transform:rotate(45deg)}
 .lane-new h2::before{background:var(--red)}.lane-cook h2::before{background:var(--prep)}
@@ -264,3 +271,15 @@ dialog .danger{background:var(--ink);color:#fff;text-align:center}
 .tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:12px 0;max-height:50vh;overflow:auto}
 .tables button{margin:0;padding:8px 4px;text-align:center;min-height:60px}.tables small{display:block;color:var(--muted);font-weight:600}.tables .used{background:#FFF3E3}.tables .used small{color:var(--prep-ink)}
 @media(max-width:480px){#tabs:has([data-tab=phone]:not([hidden])){gap:2px}#tabs:has([data-tab=phone]:not([hidden])) button{padding:10px 2px;font-size:.84rem;white-space:nowrap}}
+
+/* one bill, several payments (D-39) */
+.parts{max-width:460px}.parts ul{list-style:none;margin:10px 0 0;padding:0}
+.parts li{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1px solid var(--line)}.parts li span{flex:1}
+.parts li button{width:auto;min-height:44px;margin:0;padding:0 10px;background:none;color:var(--muted);text-decoration:underline}
+.parts .due{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0;font-size:1.05rem}.parts .due b{font-size:1.7rem;font-variant-numeric:tabular-nums}
+.parts .lbl{margin:12px 0 6px;font-weight:650}.parts .muted{margin:6px 0;line-height:1.4}
+.parts .seg{display:flex;gap:6px}.parts .seg button{margin:0;padding:0;text-align:center;font-weight:700}.parts .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.parts .amt{display:flex;align-items:center;gap:12px;margin-top:14px;font-weight:650}.parts .amt span{flex:1}
+.parts .amt input{width:46%;min-height:54px;font:inherit;font-size:1.35rem;font-weight:700;text-align:right;padding:0 14px;border:2px solid var(--line);border-radius:14px;outline:none}.parts .amt input:focus{border-color:var(--red)}
+.parts .err{margin:6px 0;min-height:1.2em}.parts .how{display:flex;gap:8px}.parts .how button{margin:0;flex:1;text-align:center;font-weight:700;min-height:54px}.parts .how .go{background:var(--red);color:#fff}
+.parts .later{text-align:center;margin-bottom:0}.parts button:disabled{opacity:.45}

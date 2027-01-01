@@ -5,6 +5,8 @@ export const CreateOrderBody = z.object({
   client_ref: z.string().uuid(),
   /** The guest's answer when the table already has an unpaid bill (tableBill.ts). */
   party: z.enum(["join", "own", "new"]).optional(),
+  /** Bring the drinks now and keep the food until the guest asks for it (drinksFirst.ts). Ignored where the shop has it off. */
+  food_later: z.boolean().optional(),
   items: z
     .array(
       z.object({

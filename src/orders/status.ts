@@ -10,6 +10,7 @@ import { MENU_CSS, renderBill } from "../menu/render.js";
 import { PublicIdParams } from "./schemas.js";
 import { loadSessionView } from "./sessionView.js";
 import { returnStock } from "./stock.js";
+import { FOOD_CSS, foodCard, isHeld } from "./drinksFirst.js";
 import { ringOnTablePage } from "../pickup/ring.js";
 
 const STEPS = ["pending", "preparing", "served"] as const;
@@ -56,7 +57,7 @@ async function loadStatus(publicId: string) {
   const shopId = await shopIdForPublicId(publicId);
   if (!shopId) return null;
   return withTenant(shopId, async (tx) => {
-    const order = await tx.order.findUnique({ where: { public_id: publicId }, include: { table: true, session: true, shop: true } });
+    const order = await tx.order.findUnique({ where: { public_id: publicId }, include: { table: true, session: true, shop: true, items: true, food_order: { include: { items: true } } } });
     if (!order) return null;
     const bill = await loadSessionView(tx, order.session_id, order.shop.prices_include_gst);
     const ring = await ringOnTablePage(tx, order); // null unless this shop calls its tables too (D-33)
@@ -81,13 +82,19 @@ export async function statusRoutes(app: FastifyInstance): Promise<void> {
       ? `<p class="cx">This order was cancelled. You will not be charged for it. Please ask the staff if this is unexpected.</p>`
       : `<ol class="steps">${STEPS.map((st, i) => `<li class="${i < reached ? "done" : i === reached ? "now" : ""}"${i === reached ? ' aria-current="step"' : ""}><span class="dot"></span>${STEP_LABEL[st]}</li>`).join("")}</ol>`;
     const sessionOpen = order.session.status === "open";
+    // Drinks first (D-41): the food is its own order, shown here with the button that starts it.
+    const held = isHeld(order);
+    const food = order.food_order;
+    const foodPart = !sessionOpen ? "" : held ? foodCard(order) : !food || food.status === "cancelled" ? "" : isHeld(food) ? foodCard(food)
+      : `<a class="foodl" href="/order/${esc(food.public_id)}">Your food is order #${esc(food.short_code)}. See how it is going.</a>`;
+    const also = food && ring && (food.status === "pending" || food.status === "preparing") ? `<i hidden data-also="/order/${esc(food.public_id)}"></i>` : ""; // so this phone rings for the food too (pickup/ring.ts)
     // Until the kitchen accepts, the guest can take the order back themselves (nothing cooked yet).
     const canCancel = sessionOpen && order.status === "pending";
     const menuUrl = `/m/${encodeURIComponent(shop.slug)}/t/${encodeURIComponent(order.table.token)}`;
 
     const body = `<header class="top"><div class="in"><span class="wm">${esc(shop.name)}</span></div></header>
 <main><section class="hero"><p class="kick">Table ${esc(order.table.label)}</p><h1 class="hl">Order <em>#${esc(order.short_code)}</em></h1><p class="hs">Say #${esc(order.short_code)} to the staff if you need to ask about it.</p></section>
-${ring?.top ?? ""}<section class="card track">${steps}${canCancel ? `<details class="undo"><summary>Changed your mind?</summary><p>You can cancel until the kitchen accepts the order.</p><button type="button" class="btn ghost" id="cx">Yes, cancel order #${esc(order.short_code)}</button><p class="err" id="cxe" role="alert"></p></details>` : ""}</section>
+${foodPart}${also}${ring?.top ?? ""}<section class="card track">${held ? `<p class="cx">Not started yet. The kitchen waits for you.</p>` : steps}${canCancel ? `<details class="undo"><summary>Changed your mind?</summary><p>You can cancel until the kitchen accepts the order.</p><button type="button" class="btn ghost" id="cx">Yes, cancel order #${esc(order.short_code)}</button><p class="err" id="cxe" role="alert"></p></details>` : ""}</section>
 ${renderBill(bill, shop, order.id)}
 ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p class="fine c">This page updates by itself.</p>` : `<p class="fine c">This bill is closed${order.session.status === "paid" ? ` and paid: ${esc(formatNu(order.session.total))}` : ""}.</p>`}
 <p class="net" id="net" role="status" hidden>No connection. Still trying to update.</p></main>${sessionOpen ? `<script nonce="__NONCE__">${STATUS_SCRIPT}</script>` : ""}${ring?.script ?? ""}`;
@@ -95,7 +102,7 @@ ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p cla
     const nonce = newNonce();
     return sendPage(reply, {
       title: `Order #${order.short_code}`,
-      css: `${ring?.css ?? ""}${MENU_CSS}${TRACK_CSS}`,
+      css: `${ring?.css ?? ""}${MENU_CSS}${FOOD_CSS}${TRACK_CSS}`,
       body: body.replaceAll("__NONCE__", nonce),
       nonce,
       refreshSeconds: sessionOpen ? 15 : undefined,
@@ -149,7 +156,7 @@ ${sessionOpen ? `<a class="btn more" href="${esc(menuUrl)}">Order more</a><p cla
       table: s.order.table.label,
       session_status: s.order.session.status,
       bill: {
-        orders: s.bill.orders.map((o) => ({ short_code: o.short_code, status: o.status })),
+        orders: s.bill.orders.map((o) => ({ short_code: o.short_code, status: o.status, ...(isHeld(o) ? { waits: true } : {}) })),
         subtotal: s.bill.subtotal.toFixed(2),
         gst: s.bill.gst.toFixed(2),
         total: s.bill.total.toFixed(2),

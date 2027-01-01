@@ -101,7 +101,7 @@ const WATCH_SCRIPT = `(function(){var K='ring-wait',me=location.pathname;
 function get(){try{return JSON.parse(localStorage.getItem(K)||'[]').filter(function(x){return Date.now()-x.t<432e5})}catch(e){return[]}}
 function set(p,on){var a=get().filter(function(x){return x.p!==p});if(on)a.push({p:p,t:Date.now()});try{localStorage.setItem(K,JSON.stringify(a.slice(-8)))}catch(e){}}
 if(document.getElementById('rg')||document.getElementById('call'))set(me,true);
-function tick(){var s=document.getElementById('send');if(document.getElementById('pick')||(s&&s.disabled))return;
+function tick(){var al=document.querySelector('[data-also]');if(al&&!get().some(function(x){return x.p===al.dataset.also}))set(al.dataset.also,true);var s=document.getElementById('send');if(document.getElementById('pick')||(s&&s.disabled))return;
  get().forEach(function(x){var p=x.p;if(p===me)return;fetch(p,{cache:'no-store'}).then(function(r){return r.ok?r.text():r.status===404?'':Promise.reject()}).then(function(h){
   var d=new DOMParser().parseFromString(h,'text/html'),c=d.getElementById('call');
   if(!c&&!d.getElementById('rg'))return set(p,false);

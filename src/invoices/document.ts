@@ -1,5 +1,7 @@
 import type { Shop } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import type { BillTotals } from "../billing/compute.js";
+import { paidByLabel } from "../billing/paymentApps.js";
 
 /**
  * tax_invoice: GST-registered shop, paid session, consumed a serial. Says "TAX INVOICE".
@@ -39,6 +41,8 @@ export type InvoiceDoc = {
   payment_method: string | null;
   /** Bank app for an online payment (absent on documents issued before it existed). */
   payment_app?: string | null;
+  /** Paid in parts (D-39): each payment as printed. On a proforma, what was paid so far. */
+  payments?: { label: string; amount: string }[];
   in_kitchen?: number;
   credit?: { reason: string; original_number: string | null; original_date: string };
 };
@@ -54,6 +58,7 @@ export function buildDoc(a: {
   issuedAt: Date;
   paymentMethod: string | null;
   paymentApp?: string | null;
+  payments?: { payment_method: string; payment_app: string | null; amount: Prisma.Decimal }[];
   inKitchen?: number;
 }): InvoiceDoc {
   const s = a.shop;
@@ -83,6 +88,7 @@ export function buildDoc(a: {
     total: b.total.toFixed(2),
     payment_method: a.paymentMethod,
     ...(a.paymentApp ? { payment_app: a.paymentApp } : {}),
+    ...(a.payments?.length ? { payments: a.payments.map((p) => ({ label: paidByLabel(p.payment_method, p.payment_app), amount: p.amount.toFixed(2) })) } : {}),
     ...(a.inKitchen ? { in_kitchen: a.inKitchen } : {}),
   };
 }
