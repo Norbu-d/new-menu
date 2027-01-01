@@ -10,6 +10,7 @@ import { isDrinkSection } from "./drinks.js";
 import { groupSizes } from "./sizes.js";
 import { PICKER_CSS, renderPicker } from "./picker.js";
 import { imageUrl } from "../media/images.js";
+import { FOOD_CSS, foodCard, isHeld } from "../orders/drinksFirst.js";
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Received",
@@ -41,8 +42,9 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
               : `<div class="bl"><span><b class="bq">${i.qty}&times;</b> ${esc(i.name_snapshot)}${i.note ? ` <span class="muted">${esc(i.note)}</span>` : ""}${i.removed_qty ? ` <span class="muted">(${i.removed_qty} removed)</span>` : ""}</span><span class="num">${esc(formatNu(i.price_snapshot.mul(i.qty)))}</span></div>`,
         )
         .join("");
+      const held = isHeld(o);
       const cls = o.status === "cancelled" ? " x" : o.id === highlightOrderId ? " mine" : "";
-      return `<div class="o${cls}"><div class="oh"><b>#${esc(o.short_code)}</b><span class="st st-${o.status}">${STATUS_LABEL[o.status]}</span></div>${lines}</div>`;
+      return `<div class="o${cls}"><div class="oh"><b>#${esc(o.short_code)}</b><span class="st st-${held ? "held" : o.status}">${held ? "Waits for you" : STATUS_LABEL[o.status]}</span></div>${lines}</div>`;
     })
     .join("");
   const gstRow =
@@ -202,6 +204,10 @@ function wordmark(name: string): string {
   return `${esc(words.join(" "))} <i>${esc(last)}</i>`;
 }
 
+/** In the cart, shown by cartScript only while it holds both a drink and a dish. "Together" is how it always was. */
+const DRINKS_CHOICE = `<fieldset id="when" hidden><legend>When do you want the food?</legend><label><input type="radio" name="when" value="" checked><span><b>Everything together</b></span></label><label><input type="radio" name="when" value="later"><span><b>Drinks first, food later</b><small>You tell us when to start the food.</small></span></label></fieldset>`;
+const CHOICE_CSS = `#when{border:0;margin:0;padding:12px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}#when legend{font-weight:700;padding:0;margin-bottom:8px;float:left;grid-column:1/-1}#when label{display:flex;gap:8px;align-items:flex-start;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;min-height:48px}#when label:has(:checked){border-color:var(--red);background:var(--red-soft)}#when input{accent-color:var(--red);width:18px;height:18px;margin:2px 0 0;flex:none}#when b{font-size:.92rem;line-height:1.25;display:block}#when small{display:block;color:var(--ink2);font-size:.78rem;margin-top:2px;line-height:1.3}`;
+
 export function renderMenu(a: {
   shop: Shop;
   table: Pick<Table, "label">;
@@ -216,6 +222,8 @@ export function renderMenu(a: {
   fresh?: string[];
   /** The owner's logo and cover photo, if uploaded. */
   branding?: { logo: string | null; cover: string | null };
+  /** This phone's own food that waits for the guest to ask for it (D-41). */
+  foodWaiting?: SessionView["orders"];
   /** The pickup menu (D-33): its own words, name box and script; `top` replaces the table's bill. */
   pickup?: { title: string; heading: string; sub: string; top: string; form: string; script: string };
 }): { title: string; css: string; body: string } {
@@ -237,6 +245,8 @@ export function renderMenu(a: {
   }
 
   const entries = [...cats.entries()];
+  // Drinks first (D-41): asked only where the shop has it on and the menu has both.
+  const choice = shop.drinks_first && shop.tier === "full" && !p && a.items.some((i) => isDrinkSection(i.category)) && a.items.some((i) => !isDrinkSection(i.category));
   const sections = entries
     .map(([cat, items], ci) => {
       const drinks = isDrinkSection(cat);
@@ -248,7 +258,7 @@ export function renderMenu(a: {
           : canOrder
             ? `<div class="qty"><button type="button" data-d="-1" aria-label="Remove one ${esc(it.name)}">&minus;</button><span class="q" aria-live="polite">0</span><button type="button" data-d="1" aria-label="Add one ${esc(it.name)}">+</button></div>`
             : "";
-      const ids = (it: MenuItem) => (it.available && canOrder ? ` data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-p="${it.price.mul(100).toFixed(0)}"` : "");
+      const ids = (it: MenuItem) => (it.available && canOrder ? ` data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-p="${it.price.mul(100).toFixed(0)}"${choice ? ` data-k="${drinks ? "d" : "f"}"` : ""}` : "");
       const cards = dishes
         .map((d, ii) => {
           const it = d.items[0]!;
@@ -304,7 +314,7 @@ export function renderMenu(a: {
   const ordering = canOrder
     ? `<div id="scrim" hidden></div><section id="review" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rv-h">
 <div class="grab"></div><div class="sh"><h2 id="rv-h">Your order</h2><button type="button" class="close" id="close" aria-label="Close">&times;</button></div>
-<ul id="lines"></ul><div class="sf"><div class="stot"><span>Total</span><span id="sheet-t"></span></div><p id="err" role="alert"></p>
+<ul id="lines"></ul><div class="sf">${choice ? DRINKS_CHOICE : ""}<div class="stot"><span>Total</span><span id="sheet-t"></span></div><p id="err" role="alert"></p>
 ${p ? p.form : shop.tier === "sink" ? `<p class="fine">Your order goes to the counter staff as a message.</p>` : `<p class="fine">You pay at the end. Your order appears on this page as the kitchen works on it.</p>`}<button id="send" class="btn" type="button">Send order to kitchen</button></div></section>
 <div id="bar" hidden><div><small id="bar-n"></small><b id="bar-t"></b></div><button id="go" class="btn" type="button">View order</button></div>
 <script nonce="${a.nonce}">${p ? p.script : CART_SCRIPT}</script>`

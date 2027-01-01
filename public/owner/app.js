@@ -604,6 +604,18 @@
           brandBox("logo", "Logo", "Square works best. A PNG with a clear background looks neatest.", 800),
           brandBox("cover", "Cover photo", "A wide photo of your food or your place. It fills the welcome banner.", 2000))));
       if (s.tier === "full" && window.OwnerPickup) window.OwnerPickup({ h: h, api: api, card: card, cardHead: cardHead, toast: toast, ask: ask, errMsg: errMsg, openBlob: openBlob }, app); // D-33: draws nothing without pickup
+      if (s.tier === "full") {
+        // Saved by the tap itself, like the pickup switches: guests see it on the next menu they open.
+        var df = h("input", { type: "checkbox", checked: s.drinks_first }), sec = r.body.sections || { drinks: [], food: [] };
+        df.addEventListener("change", function () {
+          df.disabled = true;
+          api("PATCH", "/owner/shop", { drinks_first: df.checked }).then(function (x) { df.disabled = false; if (!x.ok) df.checked = !df.checked; toast(x.ok ? (df.checked ? "Guests can now ask for drinks first." : "Drinks first is off.") : errMsg(x, "It was not saved.")); });
+        });
+        app.appendChild(card(cardHead("Drinks first, food later", "A guest who orders drinks and food can have the drinks first. The kitchen gets the food when the guest asks for it or your staff start it."),
+          h("div", { cls: "row" }, h("label", null, "Let guests choose drinks first", df)),
+          h("p", { cls: "muted", text: sec.drinks.length ? "Counted as drinks: " + sec.drinks.join(", ") + "." : "No section of your menu has a drinks name yet, so guests will not see the choice." }),
+          sec.food.length ? h("p", { cls: "muted", text: "Counted as food: " + sec.food.join(", ") + ". If one of these is drinks, put the word Drinks in its name." }) : null));
+      }
       app.appendChild(card(cardHead("Tax and service charge", "Issued bills never change when you edit these."),
         h("div", { cls: "row" }, h("label", null, "GST registered", f.gst_registered), h("label", null, "Menu prices include GST", f.prices_include_gst), h("label", null, "GST rate (%)", f.gst_rate), h("label", null, "Service charge (%)", f.service_charge_rate))));
       app.appendChild(card(cardHead("Business day", "Late-night sales after midnight count towards the day they started."),

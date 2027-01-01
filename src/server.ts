@@ -6,6 +6,7 @@ import { photoRoutes } from "./menu/photos.js";
 import { imageRoutes } from "./media/images.js";
 import { orderRoutes } from "./orders/create.js";
 import { statusRoutes } from "./orders/status.js";
+import { drinksFirstRoutes } from "./orders/drinksFirst.js";
 import { sseRoutes } from "./events/sse.js";
 import { boardRoutes } from "./staff/board.js";
 import { lineRoutes } from "./staff/lines.js";
@@ -66,6 +67,7 @@ export async function buildServer(opts: ServerOptions = {}): Promise<FastifyInst
   await app.register(imageRoutes);
   await app.register(orderRoutes);
   await app.register(statusRoutes);
+  await app.register(drinksFirstRoutes);
   await app.register(boardRoutes);
   await app.register(lineRoutes);
   await app.register(staffMenuRoutes);

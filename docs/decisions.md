@@ -288,6 +288,16 @@ moves to that table's bill with the same question as D-37 when the table already
 (D-34), off for every shop. Phone numbers are erased 30 days after the order ends. Advance payments are only a
 note for now, because a bill takes one payment.
 
+**D-41 - Drinks first: the food becomes its own order on the same bill and waits.** Restaurant owners asked for it
+(1 January 2027), because some guests want to drink first and eat later. Chose two orders over serving one order
+dish by dish, because drinks are then accepted, served, called and printed by themselves, and bills, stock, revenue
+and the cancellation report need no new rule. The food stays `pending` with `food_held_at` set, so D-04 holds and an
+older version of the app shows it as a normal new order. The guest chooses in the cart and starts the food from
+their phone; staff can do both for a guest who just says it. Only before the order is accepted: food taken off
+after that could be cancelled without the owner seeing it as a cancel after accepting. Payment still waits until
+everything is served or cancelled. What is a drink goes by the section's name (`src/menu/drinks.ts`), and the
+owner's settings show how each section was read. The owner switches it on; off for every shop.
+
 **D-42 - Every section is shown as a picture above the first page, and sizes share one card.** Nidup scanned a
 113-item menu as a guest and had to swipe through 16 food sections to reach the drinks (1 January 2027). Chose a
 picker of round pictures over only a better tab bar, because a guest can choose only from what is on screen. It

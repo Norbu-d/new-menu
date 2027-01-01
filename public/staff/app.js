@@ -8,7 +8,7 @@
  * All customer text (item notes) is inserted with textContent, never innerHTML. */
 (function () {
   "use strict";
-  var VERSION = "staff-shell-v25"; // same as CACHE in sw.js
+  var VERSION = "staff-shell-v26"; // same as CACHE in sw.js
   var S = { token: null, snap: null, tab: "orders", queue: [], es: null, pollTimer: null, sseRetry: 0, mode: "off", audio: null, soundOn: false };
   var $ = function (s) { return document.querySelector(s); };
   var app = $("#app");
@@ -267,8 +267,8 @@
       return S.tab === "menu" ? renderMenu() : S.tab === "bills" ? renderBills() : renderCounter();
     }
     drawnTab = "";
-    var pending = [], cooking = [], ready = [], done = [], pick = !!S.snap.pickup;
-    allOrders(S.snap).forEach(function (o) { var st = effective(o).status; (st === "pending" ? pending : st === "preparing" ? (pick && P.readyAt(o) ? ready : cooking) : done).push(o); });
+    var pending = [], held = [], cooking = [], ready = [], done = [], pick = !!S.snap.pickup;
+    allOrders(S.snap).forEach(function (o) { var st = effective(o).status; (st === "pending" ? (o.held ? held : pending) : st === "preparing" ? (pick && P.readyAt(o) ? ready : cooking) : done).push(o); });
     done.sort(function (a, b) { return (b.completed_at || "").localeCompare(a.completed_at || ""); });
     // Tickets per bill (two groups can share a table), so the cook knows to send them out together.
     var perTable = {};
@@ -284,6 +284,7 @@
     }
     Object.keys(drawn).forEach(function (k) { drawn[k].used = false; });
     drawStrip(pending.concat(cooking));
+    drawLater(held);
     fillLane(board.fresh, pending.map(function (o) { return ticket(o, ctx); }), pending.length, "No new orders");
     fillLane(board.cook, cooking.map(function (o) { return ticket(o, ctx); }), cooking.length, pending.length ? "Accept a new order to start it" : "Nothing cooking");
     if (pick) fillLane(board.ready, ready.map(function (o) { return ticket(o, ctx); }), ready.length, "Nothing waiting");
@@ -307,6 +308,36 @@
     if (old) app.replaceChild(next, old); else app.insertBefore(next, board.jump);
     if (at) next.querySelector(".ad-list").scrollLeft = at; // stay where the cook had scrolled it
     board.strip = next; board.stripSig = sig;
+  }
+  // Drinks first (D-41): food on hold. It is not cooked yet, so it stays out of New, the alarm and "To cook",
+  // but always in sight, so nobody forgets it. It goes to New by itself when the guest asks for it.
+  var ASK_MS = 30 * 60000;
+  function drawLater(held) {
+    if (!board.later) { board.later = h("section", { cls: "later", "aria-label": "Food for later" }, h("h2", null, h("span", { text: "Food for later" }), h("span", { cls: "cnt" })), h("div", { cls: "later-body" })); app.insertBefore(board.later, board.jump); }
+    board.later.hidden = !held.length;
+    board.later.querySelector(".cnt").textContent = String(held.length);
+    place(board.later.querySelector(".later-body"), held.map(function (o) {
+      var el = reuse("h" + o.id, o, "", function () { return laterRow(o); }), s = el.querySelector(".lt-st");
+      var out = o.drinks_out_at ? Date.now() + (S.skew || 0) - Date.parse(o.drinks_out_at) : -1, ask = out >= ASK_MS;
+      var txt = out < 0 ? "Drinks not served yet" : "Drinks served " + (out < 60000 ? "just now" : Math.floor(out / 60000) + " min ago") + (ask ? ". Ask if they want the food." : "");
+      if (s.textContent !== txt) s.textContent = txt;
+      el.classList.toggle("ask", ask);
+      return el;
+    }));
+  }
+  function laterRow(o) {
+    var dishes = h("div", { cls: "lt-items" });
+    o.items.forEach(function (i) { if (i.qty > 0) dishes.appendChild(h("button", { type: "button", "aria-label": i.qty + " " + i.name_snapshot + ". Tap to remove", on: { click: function () { askRemove(o, i); } } }, h("b", { text: i.qty + "×" }), " " + i.name_snapshot + (i.note ? " (" + i.note + ")" : ""))); });
+    return h("article", { cls: "lt" },
+      h("div", { cls: "lt-head" }, h("b", { text: "Table " + o.table }), h("span", { cls: "oid", text: "#" + o.short_code }), h("span", { cls: "lt-st" })),
+      dishes,
+      h("div", { cls: "acts" }, h("button", { type: "button", cls: "go", text: "Start food", on: { click: function () { act(o, "preparing"); } } }),
+        h("button", { type: "button", cls: "more", "aria-label": "More for order " + o.short_code, text: "⋯", on: { click: function () { askReason(o); } } })));
+  }
+  function holdFood(o) {
+    api("POST", "/staff/orders/" + o.id + "/drinks-first", {}).then(function (r) {
+      toast(r.ok ? "Drinks first for table " + o.table + ". The food waits as #" + r.body.short_code + "." : errText(r, "Nothing was changed. Try again."), 6000);
+    }).catch(function (e) { if (e.message !== "auth" && e.message !== "upgrade") toast("Needs a connection. Nothing was changed."); });
   }
   function allDay(live) {
     var food = {}, drinks = {};
@@ -374,6 +405,7 @@
       ul.appendChild(h("li", { cls: (i.drink ? "drink" : "food") + (gone ? " gone" : "") }, row, i.note && !gone ? h("span", { cls: "n", text: i.note }) : null));
     });
     el.appendChild(ul);
+    if (o.food_waits) el.appendChild(h("p", { cls: "waits-note", text: "Drinks first. The food waits as #" + o.food_waits + "." }));
     if (o.phone) el.appendChild(h("div", { cls: "ph-facts" }, h("b", { text: "Phone order, " + o.phone.name }), o.phone.note ? h("span", { cls: "n", text: o.phone.note }) : null));
     var acts = h("div", { cls: "acts" });
     if (st === "pending") acts.appendChild(h("button", { type: "button", cls: "go", text: "Accept", on: { click: function () { act(o, "preparing"); } } }));
@@ -433,6 +465,9 @@
     function shut() { d.close(); d.remove(); }
     var bill = S.snap.sessions.filter(function (s) { return s.id === o.session_id; })[0];
     if (bill && !effective(o).queued) d.appendChild(h("button", { type: "button", cls: "mv", text: "Wrong bill? Move to new bill", on: { click: function () { shut(); moveOrder(bill, o.id); } } }));
+    var left = o.items.filter(function (i) { return i.qty > 0; });
+    if (S.snap.drinks_first && !o.food_waits && effective(o).status === "pending" && !effective(o).queued && left.some(function (i) { return i.drink; }) && left.some(function (i) { return !i.drink; }))
+      d.appendChild(h("button", { type: "button", cls: "mv", text: "Drinks first, food later", on: { click: function () { shut(); holdFood(o); } } }));
     d.appendChild(h("h3", { text: "Cancel the whole order #" + o.short_code + "?" }));
     d.appendChild(h("p", { cls: "muted", text: "Table " + o.table + ". To take off only one dish, keep the order and tap that dish on the ticket. The owner sees every cancellation and its reason." }));
     reasons(d, ["Customer changed their mind", "Item out of stock", "Duplicate order"], "Cancel with this reason", function (r) { shut(); act(o, "cancelled", r); });
@@ -587,7 +622,8 @@
         s.orders ? h("p", { cls: "onum" }, s.orders === 1 ? "Order " : "Orders ", h("b", { text: codes(s) })) : null,
         h("p", { cls: "code", text: money(s.total_so_far) }),
         Number(s.service_charge) > 0 ? h("p", { cls: "muted", text: "Includes service charge of " + money(s.service_charge) }) : null,
-        busy ? h("p", { cls: "state wait", text: s.in_kitchen + " still in the kitchen. Serve or cancel before payment." })
+        busy ? h("p", { cls: "state wait", text: (s.in_kitchen > s.food_later ? s.in_kitchen - s.food_later + " still in the kitchen. Serve or cancel before payment." : "")
+          + (s.food_later ? (s.in_kitchen > s.food_later ? " " : "") + "Food for later is not started. Start or cancel it on the Orders tab." : "") })
           : empty ? null : h("p", { cls: "state ok", text: "Everything served. Ready to pay." }),
         s.set_aside ? h("p", { cls: "state late", text: currentBill(S.snap, s) ? "Earlier guests. New guests have this table now." : "The guests left this table." }) : null);
       var acts = h("div", { cls: "acts" });
@@ -718,7 +754,7 @@
   }
   function waiting() {
     if (!S.snap) return [];
-    return allOrders(S.snap).filter(function (o) { return effective(o).status === "pending" && !(o.pickup && P.waitsForPayment(o)); })
+    return allOrders(S.snap).filter(function (o) { return effective(o).status === "pending" && !o.held && !(o.pickup && P.waitsForPayment(o)); })
       .sort(function (a, b) { return a.created_at.localeCompare(b.created_at); });
   }
   function alarm() {

@@ -1,13 +1,12 @@
 import { withTenant } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
+import { isDrinkSection } from "../menu/drinks.js";
+import { isHeld } from "../orders/drinksFirst.js";
 import { phoneBoard } from "../phone/board.js";
 import { pickupBoard } from "../pickup/board.js";
 import { shopVersion } from "../events/bus.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
-
-/** Menu sections the counter pours rather than the kitchen cooks: listed apart on kitchen tickets. */
-export const DRINK_SECTION = /\b(drinks?|beverages?|juices?|teas?|coffees?|bar|shakes?|lassis?|sodas?|soft drinks)\b/i;
 
 /**
  * Everything the board needs, in one payload. Sent in full on SSE connect, reconnect and after every
@@ -27,6 +26,8 @@ export async function buildSnapshot(shopId: string) {
       include: {
         table: { select: { label: true } },
         phone: { select: { name: true, note: true } },
+        food_order: { select: { short_code: true, status: true, food_held_at: true, food_asked_at: true } },
+        drinks_order: { select: { status: true, completed_at: true } },
         items: {
           select: { id: true, name_snapshot: true, qty: true, removed_qty: true, note: true, item: { select: { category: true } } },
           orderBy: { name_snapshot: "asc" },
@@ -34,13 +35,13 @@ export async function buildSnapshot(shopId: string) {
       },
     });
     // Open bills for the counter's Bills tab: running total + how many orders are still cooking.
-    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
+    const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { status: true, drinks_first: true, gst_registered: true, prices_include_gst: true, gst_rate: true, service_charge_rate: true } });
     const open = await tx.tableSession.findMany({
       where: { status: "open", is_pickup: false },
       orderBy: { opened_at: "asc" },
       include: {
         table: { select: { label: true } },
-        orders: { orderBy: { created_at: "asc" }, select: { id: true, short_code: true, status: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
+        orders: { orderBy: { created_at: "asc" }, select: { id: true, short_code: true, status: true, food_held_at: true, food_asked_at: true, items: { select: { name_snapshot: true, price_snapshot: true, gst_rate_snapshot: true, qty: true, gst_amount: true } } } },
       },
     });
     const sessions = open.map((s) => {
@@ -60,6 +61,8 @@ export async function buildSnapshot(shopId: string) {
         opened_at: s.opened_at.toISOString(),
         orders: live.length,
         in_kitchen: live.filter((o) => o.status === "pending" || o.status === "preparing").length,
+        /** How many of those are food the guests have not asked for yet (D-41). */
+        food_later: live.filter(isHeld).length,
         total_so_far: bill.total.toFixed(2),
         service_charge: bill.service_charge.toFixed(2),
       };
@@ -74,20 +77,24 @@ export async function buildSnapshot(shopId: string) {
     return {
       server_time: asOf,
       paused: shop.status === "suspended",
+      drinks_first: shop.drinks_first,
       orders: orders.map((o) => ({
         id: o.id,
         short_code: o.short_code,
         session_id: o.session_id,
         table: o.table.label,
         status: o.status,
-        created_at: o.created_at.toISOString(),
+        // For the kitchen, food that waited is new from the moment it was asked for.
+        created_at: (o.food_asked_at ?? o.created_at).toISOString(),
         accepted_at: o.accepted_at?.toISOString() ?? null,
         completed_at: o.completed_at?.toISOString() ?? null,
         ...(o.phone ? { phone: o.phone } : {}),
-        items: o.items.map(({ item, ...i }) => ({ ...i, drink: DRINK_SECTION.test(item.category) })),
+        ...(isHeld(o) ? { held: true, drinks_out_at: o.drinks_order?.status === "served" ? (o.drinks_order.completed_at?.toISOString() ?? null) : null } : {}),
+        ...(o.food_order && isHeld(o.food_order) ? { food_waits: o.food_order.short_code } : {}),
+        items: o.items.map(({ item, ...i }) => ({ ...i, drink: isDrinkSection(item.category) })),
       })),
       sessions,
-      menu: menu.map((m) => ({ ...m, price: m.price.toFixed(2), drink: DRINK_SECTION.test(m.category) })),
+      menu: menu.map((m) => ({ ...m, price: m.price.toFixed(2), drink: isDrinkSection(m.category) })),
       ...(pickup ? { pickup } : {}),
       ...(phone ? { phone } : {}),
     };

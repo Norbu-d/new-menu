@@ -4,6 +4,7 @@ import { authOf, requireStaffEvenPaused } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
 import { publish } from "../events/bus.js";
 import { AppError, forbidden, notFound } from "../lib/errors.js";
+import { isHeld } from "../orders/drinksFirst.js";
 import { returnStock } from "../orders/stock.js";
 import { refuseOnTableBoard, voidIfEmpty } from "../pickup/orders.js";
 import { TransitionBody, TransitionParams } from "./schemas.js";
@@ -65,6 +66,7 @@ export async function boardRoutes(app: FastifyInstance): Promise<void> {
         data: {
           status: body.to,
           ...(body.to === "preparing" ? { accepted_at: now } : {}),
+          ...(body.to === "preparing" && isHeld(order) ? { food_asked_at: now } : {}), // staff started food that was on hold (D-41)
           ...(body.to === "served" || body.to === "cancelled" ? { completed_at: now } : {}),
         },
       });

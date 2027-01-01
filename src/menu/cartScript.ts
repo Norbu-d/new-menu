@@ -12,7 +12,7 @@ var cart=load(K),notes=load(N),items={};
 function $(s){return document.querySelector(s)}
 function all(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-all('[data-id]').forEach(function(e){items[e.dataset.id]={name:e.dataset.name,p:+e.dataset.p,el:e}});
+all('[data-id]').forEach(function(e){items[e.dataset.id]={name:e.dataset.name,p:+e.dataset.p,k:e.dataset.k,el:e}});
 function fmt(p){return 'Nu '+(p%100?(p/100).toFixed(2):String(p/100))}
 function save(){sessionStorage.setItem(K,JSON.stringify(cart));sessionStorage.setItem(N,JSON.stringify(notes));draw()}
 function totals(){var n=0,t=0;Object.keys(cart).forEach(function(id){var it=items[id],q=cart[id];if(!it||!(q>0)){delete cart[id];return}n+=q;t+=q*it.p});return{n:n,t:t}}
@@ -21,7 +21,14 @@ function draw(){
  var s=totals(),b=$('#cart-n');
  $('#bar').hidden=!s.n||open();$('#bar-n').textContent=s.n+(s.n===1?' item':' items');$('#bar-t').textContent=fmt(s.t);
  b.textContent=s.n;b.hidden=!s.n;$('#sheet-t').textContent=fmt(s.t);
- if(open())sync();if(!s.n)close()}
+ when();if(open())sync();if(!s.n)close()}
+/* Drinks first (D-41): only asked while the cart holds both. The choice stays with the cart. */
+var W='when:'+location.pathname,wh=$('#when');
+function both(){var d=0,f=0;if(wh)Object.keys(cart).forEach(function(id){if(items[id]&&items[id].k==='d')d=1;else f=1});return !!(d&&f)}
+function later(){return both()&&!!$('#when [value=later]').checked}
+function when(){if(wh){wh.hidden=!both();$('#send').textContent=later()?'Send: drinks now, food later':'Send order to kitchen'}}
+if(wh){if(sessionStorage.getItem(W))$('#when [value=later]').checked=true;
+ wh.addEventListener('change',function(){if(later())sessionStorage.setItem(W,'1');else sessionStorage.removeItem(W);when()})}
 function open(){return !$('#review').hidden}
 function line(id){var li=el('li'),row=el('div','ln'),name=el('b',null,items[id].name),q=el('div','qty'),inp=el('input');
  li.dataset.id=id;var m=el('button',null,'\\u2212'),n=el('span','q'),p=el('button',null,'+');
@@ -49,7 +56,7 @@ if(vg)vg.addEventListener('click',function(){veg=!veg;vg.setAttribute('aria-pres
 function uuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();var a=new Uint8Array(16);crypto.getRandomValues(a);
  a[6]=a[6]&15|64;a[8]=a[8]&63|128;var h=Array.prototype.map.call(a,function(x){return(x+256).toString(16).slice(1)}).join('');
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
-function drop(){[K,R,N].forEach(function(k){sessionStorage.removeItem(k)})}
+function drop(){[K,R,N,W].forEach(function(k){sessionStorage.removeItem(k)})}
 /* The ref stays with the cart until the server says the order is in, even if the guest changes the
    cart after a lost reply. The server answers with what that order holds; dishes added since then go
    out as a second order, so nothing is sent twice and nothing is left behind. */
@@ -63,8 +70,8 @@ function ask(o){var a=el('div','ask'),j=o.indexOf('join')>=0,w=o.indexOf('own')>
  $('#err').insertAdjacentElement('afterend',a);$('#send').hidden=true;h.focus();a.scrollIntoView({block:'nearest'})}
 function send(party){var btn=$('#send'),err=$('#err');btn.disabled=true;btn.textContent='Sending\\u2026';err.textContent='';
  var ref=sessionStorage.getItem(R);if(!ref){ref=uuid();sessionStorage.setItem(R,ref)}
- var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};if(party)body.party=party;${onSend}
- function done(){btn.disabled=false;btn.textContent='Send order to kitchen'}
+ var body={client_ref:ref,items:Object.keys(cart).map(function(id){var n=(notes[id]||'').trim();return n?{item_id:id,qty:cart[id],note:n}:{item_id:id,qty:cart[id]}})};if(party)body.party=party;if(later())body.food_later=true;${onSend}
+ function done(){btn.disabled=false;btn.textContent='Send order to kitchen';when()}
  fetch(location.pathname+'/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
  .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
  .then(function(x){if(!x.r.ok){if(x.j.error&&x.j.error.code==='WHOSE_BILL'&&x.j.error.options){done();ask(x.j.error.options);return}${onRefused}err.textContent=(x.j.error&&x.j.error.message)||'The order was not sent. Tap send again.';done();return}

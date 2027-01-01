@@ -4,6 +4,7 @@ import { authOf, requireOwner } from "../auth/guard.js";
 import { withTenant } from "../db/tenant.js";
 import { brandingOf } from "../media/images.js";
 import { AppError } from "../lib/errors.js";
+import { isDrinkSection } from "../menu/drinks.js";
 import { sendTestMessage } from "../sink/forward.js";
 import { ShopUpdate } from "./schemas.js";
 
@@ -19,6 +20,7 @@ const view = (s: Prisma.ShopGetPayload<object>) => ({
   invoice_prefix: s.invoice_prefix,
   status: s.status,
   tier: s.tier,
+  drinks_first: s.drinks_first,
   sink_kind: s.sink_kind,
   sink_target: s.sink_target,
 });
@@ -29,7 +31,9 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
     const { shop_id } = authOf(req);
     return withTenant(shop_id, async (tx) => {
       const shop = await tx.shop.findUniqueOrThrow({ where: { id: shop_id } });
-      return { shop: view(shop), branding: await brandingOf(tx, shop.slug) };
+      // So the owner can see which sections the app takes for drinks: it goes by their names (D-41).
+      const sections = (await tx.menuItem.findMany({ where: { deleted_at: null }, distinct: ["category"], select: { category: true }, orderBy: { category: "asc" } })).map((m) => m.category);
+      return { shop: view(shop), branding: await brandingOf(tx, shop.slug), sections: { drinks: sections.filter(isDrinkSection), food: sections.filter((c) => !isDrinkSection(c)) } };
     });
   });
 

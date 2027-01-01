@@ -8,6 +8,7 @@ import { AppError, badRequest, notFound } from "../lib/errors.js";
 import { effectiveGstRate, lineGst } from "../lib/money.js";
 import { limitOrder } from "../lib/ratelimit.js";
 import { findActiveTable, findShopBySlug, readCustomerId } from "../menu/context.js";
+import { isDrinkSection } from "../menu/drinks.js";
 import { MenuParams } from "../menu/schemas.js";
 import { CreateOrderBody } from "./schemas.js";
 import { takeStock } from "./stock.js";
@@ -31,6 +32,7 @@ type Created = { public_id: string; short_code: string; order_id: string; create
  *  - serialise per shop (advisory lock) so the choice of bill and the daily short code cannot race,
  *  - replay the same client_ref -> return the existing order (flaky 4G retries),
  *  - refuse unavailable / deleted items server-side,
+ *  - if the guest wants drinks first, make two orders: the drinks, and the food on hold (drinksFirst.ts),
  *  - choose the bill (tableBill.ts): this phone's, the table's current one, a new one, or ask the guest,
  *  - snapshot price and GST rate onto every line, append the creation event,
  *  - lower the stock of counted items (orders/stock.ts); a replay returns earlier, so never twice.
@@ -41,10 +43,11 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
 
     const existing = await tx.order.findUnique({
       where: { shop_id_client_ref: { shop_id: shop.id, client_ref: body.client_ref } },
-      include: { items: { select: { item_id: true, qty: true, removed_qty: true } } },
+      include: { items: { select: { item_id: true, qty: true, removed_qty: true } }, food_order: { select: { items: { select: { item_id: true, qty: true, removed_qty: true } } } } },
     });
     if (existing) {
-      const items = existing.items.map((i) => ({ item_id: i.item_id, qty: i.qty + i.removed_qty }));
+      // Food that waits is an order of its own, but the guest sent it in the same cart.
+      const items = [...existing.items, ...(existing.food_order?.items ?? [])].map((i) => ({ item_id: i.item_id, qty: i.qty + i.removed_qty }));
       return { public_id: existing.public_id, short_code: existing.short_code, order_id: existing.id, created: false, items };
     }
 
@@ -52,7 +55,16 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
     const byId = await loadOrderable(tx, lines);
 
     const session = await chooseBill(tx, shop.id, table.id, customerId, body.party);
-    const order = await addOrder(tx, shop, { tableId: table.id, sessionId: session.id, clientRef: body.client_ref, customerId, lines, byId });
+    const at = { tableId: table.id, sessionId: session.id, customerId, byId };
+    const drinks = lines.filter((l) => isDrinkSection(byId.get(l.item_id)!.category));
+    const later = !!body.food_later && shop.drinks_first && drinks.length > 0 && drinks.length < lines.length;
+    const order = await addOrder(tx, shop, { ...at, clientRef: body.client_ref, lines: later ? drinks : lines });
+    if (later) {
+      const food = await addOrder(tx, shop, { ...at, clientRef: null, lines: lines.filter((l) => !drinks.includes(l)), foodOf: order.id });
+      await tx.orderEvent.create({
+        data: { shop_id: shop.id, order_id: food.id, from_status: null, to_status: "pending", reason: `food of #${order.short_code}, for later` },
+      });
+    }
     await tx.orderEvent.create({
       data: { shop_id: shop.id, order_id: order.id, from_status: null, to_status: "pending", reason: "customer order" },
     });
@@ -87,10 +99,10 @@ export function orderLine(shop: Shop, m: MenuItem, l: Line) {
   };
 }
 
-/** The order row and its lines, stock lowered. Needs lockShopOrders. `served`: a counter sale, handed over already. */
+/** The order row and its lines, stock lowered. Needs lockShopOrders. `served`: a counter sale, handed over already. `foodOf`: food on hold, with the drinks order it belongs to (D-41). */
 export async function addOrder(
   tx: Tx, shop: Shop,
-  o: { tableId: string; sessionId: string; clientRef: string; customerId?: string; lines: Line[]; byId: Map<string, MenuItem>; served?: Date },
+  o: { tableId: string; sessionId: string; clientRef: string | null; customerId?: string; lines: Line[]; byId: Map<string, MenuItem>; served?: Date; foodOf?: string },
 ): Promise<Order> {
   const counted = await takeStock(tx, o.lines, o.byId);
   const n = await tx.order.count({ where: { created_at: { gte: businessDayStart(new Date(), shop.business_day_cutoff) } } });
@@ -104,6 +116,7 @@ export async function addOrder(
       client_ref: o.clientRef,
       customer_id: o.customerId ?? null,
       ...(o.served ? { status: "served", accepted_at: o.served, completed_at: o.served } : {}),
+      ...(o.foodOf ? { drinks_order_id: o.foodOf, food_held_at: new Date() } : {}),
     },
   });
   await tx.orderItem.createMany({

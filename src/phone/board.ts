@@ -1,6 +1,6 @@
 import type { Tx } from "../db/tenant.js";
 import { pickupSettings } from "../pickup/orders.js";
-import { DRINK_SECTION } from "../staff/snapshot.js";
+import { isDrinkSection } from "../menu/drinks.js";
 
 export type PhoneItem = { item_id: string; name: string; qty: number; note: string | null };
 
@@ -28,7 +28,7 @@ export async function phoneBoard(tx: Tx, shopId: string) {
       short_code: "",
       name: r.name,
       phone: { kind: r.kind, phone: r.phone, note: r.note, due_at: r.due_at.toISOString() },
-      items: (r.items as PhoneItem[]).map((i) => ({ id: i.item_id, name_snapshot: i.name, qty: i.qty, removed_qty: 0, note: i.note, drink: DRINK_SECTION.test(category.get(i.item_id) ?? "") })),
+      items: (r.items as PhoneItem[]).map((i) => ({ id: i.item_id, name_snapshot: i.name, qty: i.qty, removed_qty: 0, note: i.note, drink: isDrinkSection(category.get(i.item_id) ?? "") })),
     })),
   };
 }

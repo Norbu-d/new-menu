@@ -4,6 +4,7 @@ import { withTenant, type Tx } from "../db/tenant.js";
 import { brandingOf } from "../media/images.js";
 import { errorPage, newNonce, sendPage } from "../lib/html.js";
 import { limitView } from "../lib/ratelimit.js";
+import { isHeld } from "../orders/drinksFirst.js";
 import { loadSessionView } from "../orders/sessionView.js";
 import { billToShow } from "../orders/tableBill.js";
 import { ensureCustomerId, findShopBySlug } from "./context.js";
@@ -92,7 +93,8 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
     const nonce = newNonce();
     const sentRaw = (req.query as { sent?: unknown }).sent;
     const sent = shop.tier === "sink" && typeof sentRaw === "string" && /^[A-Z0-9]{4}$/.test(sentRaw) ? sentRaw : undefined;
-    const page = renderMenu({ shop, ...data, nonce, sent });
+    const foodWaiting = data.bill?.orders.filter((o) => isHeld(o) && o.customer_id === customerId);
+    const page = renderMenu({ shop, ...data, nonce, sent, foodWaiting });
     return sendPage(reply, { ...page, body: data.calls ? page.body + watchScript(nonce) : page.body, nonce }); // rings from the menu too (D-33)
   });
 }

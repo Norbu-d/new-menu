@@ -1,6 +1,6 @@
 import type { Tx } from "../db/tenant.js";
 import { computeBill } from "../billing/compute.js";
-import { DRINK_SECTION } from "../staff/snapshot.js";
+import { isDrinkSection } from "../menu/drinks.js";
 import { pickupSettings } from "./orders.js";
 
 const RECENT_MS = 3 * 3600 * 1000;
@@ -50,7 +50,7 @@ export async function pickupBoard(tx: Tx, shopId: string, phone: boolean) {
         /** Taken on the phone (D-38). */
         ...(o.phone ? { phone: { ...o.phone, due_at: o.phone.due_at.toISOString() } } : {}),
         ready_at: o.call?.ready_at.toISOString() ?? null,
-        items: o.items.map((i) => ({ id: i.id, name_snapshot: i.name_snapshot, qty: i.qty, removed_qty: i.removed_qty, note: i.note, drink: DRINK_SECTION.test(i.item.category) })),
+        items: o.items.map((i) => ({ id: i.id, name_snapshot: i.name_snapshot, qty: i.qty, removed_qty: i.removed_qty, note: i.note, drink: isDrinkSection(i.item.category) })),
       };
     }),
   };

@@ -60,6 +60,7 @@ export const ShopUpdate = z.object({
   tin: z.string().trim().min(3).max(30).nullable().optional(),
   gst_registered: z.boolean().optional(),
   prices_include_gst: z.boolean().optional(),
+  drinks_first: z.boolean().optional(),
   gst_rate: Rate.optional(),
   service_charge_rate: Rate.optional(),
   business_day_cutoff: z.number().int().min(0).max(720).optional(),
