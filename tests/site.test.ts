@@ -69,12 +69,17 @@ describe("search engines", () => {
   it("serves every icon and picture the page names", async () => {
     const page = (await get("/")).body;
     const named = [...page.matchAll(/(?:href|src|content)="([^"]+\.(?:ico|png|svg))"|"logo":"([^"]+)"/g)].map((m) => (m[1] ?? m[2])!.replace(config.PUBLIC_BASE_URL, ""));
-    assert.ok(named.length >= 8);
+    assert.ok(named.length >= 7);
     for (const url of new Set(named)) {
       const r = await get(url);
       assert.equal(r.statusCode, 200, url);
       assert.match(String(r.headers["content-type"]), /^image\//, url);
     }
+  });
+
+  it("offers search results a PNG or ICO icon only: Google does not list SVG as supported", async () => {
+    const icons = [...(await get("/")).body.matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(icons, ["/site/icon-96.png", "/favicon.ico"]);
   });
 
   it("lists only the landing page, and lets crawlers open private pages to see their noindex", async () => {
