@@ -36,8 +36,14 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .full{display:flex;align-items:center;gap:8px;border:0;background:var(--soft);border-radius:999px;padding:0 16px;min-height:40px;color:var(--ink);font-weight:650;white-space:nowrap}
 .full .shrink,.full.on .grow{display:none}.full.on .shrink{display:inline}
 #install{display:block;margin:0 auto 24px;padding:0 20px;min-height:48px;border:0;border-radius:999px;background:var(--ink);color:#fff;font-weight:650}
+/* closed shop (D-43): stays in view under the header on every tab, and is the way to open again */
+.banner.shut{background:var(--ink);color:#fff}@media(min-width:701px){button.banner.shut{position:sticky;top:calc(var(--top,57px) + 6px);z-index:4}}.banner.shut.hot{background:var(--red)}
+#shut{white-space:nowrap}
+@media(max-width:900px){#top:has(#shut:not([hidden])) b{display:none}#top:has(#shut:not([hidden])) .conn{margin-right:auto}#top:has(#shut:not([hidden])) .conn span:last-child,#top:has(#shut:not([hidden])) .lock span{display:none}#top:has(#shut:not([hidden])) .lock{padding:0 14px}#top:has(#shut:not([hidden])) .conn{padding:9px}}
+@media(min-width:721px) and (max-width:900px){#top:has(#shut:not([hidden])) .mark{display:none}#top:has(#shut:not([hidden])) #tabs button{padding:7px 12px;white-space:nowrap}}
+@media(max-width:400px){#top:has(#shut:not([hidden])) .mark{display:none}}
 @media(max-width:1100px){.full{padding:0 12px}.full span{display:none}#top:has(#queue:not([hidden])) .mark{display:none}}
-@media(max-width:720px){#top{flex-wrap:wrap}#tabs{order:5;width:100%}#tabs button{flex:1;padding:10px 8px}.lock{padding:0 14px}.lock span,.conn span:last-child{display:none}.conn{padding:9px}}
+@media(max-width:720px){#top{flex-wrap:wrap}#shut:not([hidden]){font-size:.92rem}#tabs{order:5;width:100%}#tabs button{flex:1;padding:10px 8px}.lock{padding:0 14px}.lock span,.conn span:last-child{display:none}.conn{padding:9px}}
 
 .banner{margin:10px 10px 0;padding:12px 16px;border-radius:16px;background:#FFF3E3;color:var(--prep-ink);font-weight:650;text-align:center}
 /* Floats, so hiding it at the first tap does not move the ticket under the finger. */

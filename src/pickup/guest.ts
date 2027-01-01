@@ -9,6 +9,7 @@ import { errorPage, esc, newNonce, sendPage } from "../lib/html.js";
 import { formatNu } from "../lib/money.js";
 import { limitView, RateLimiter } from "../lib/ratelimit.js";
 import { brandingOf } from "../media/images.js";
+import { closedPage, isClosed } from "../menu/closed.js";
 import { ensureCustomerId, findShopBySlug, readCustomerId } from "../menu/context.js";
 import { cartScript } from "../menu/cartScript.js";
 import { bestSellers } from "../menu/public.js";
@@ -39,8 +40,10 @@ const ON_SEND = `var w=$('#who'),nm=w.value.trim().replace(/\\s+/g,' ');if(!nm){
 const ON_REFUSED = `var tk=x.j.error||{};if(tk.code==='NAME_TAKEN'){err.textContent=tk.message+' ';var ub=el('button','btn use','Use '+tk.suggestion);ub.type='button';ub.onclick=function(){$('#who').value=tk.suggestion;send()};err.appendChild(ub);done();return}
 if(tk.issues&&tk.issues.some(function(i){return i.path==='name'})){err.textContent='Use up to 20 letters or numbers for the name.';done();return}`;
 const PICKUP_SCRIPT = `${cartScript(ON_SEND, ON_REFUSED)}(function(){var w=document.getElementById('who');try{if(!w.value)w.value=localStorage.getItem('pickup-name')||''}catch(e){}})();`;
+/** The link to a guest's own order, on the menu and on the closed page. */
+const MINE_CSS = `.mine{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}.mine b{font:italic 900 1.1rem var(--display)}.mine span{flex:1}.mine small{display:block;color:var(--muted)}.mine.ok{background:#166534;color:#fff}.mine.ok small{color:#fff}`;
 const MENU_EXTRA_CSS = `.who{display:block;font-weight:700;font-size:.92rem;margin:4px 0 10px}.who input{width:100%;margin-top:6px;padding:13px 14px;border:2px solid var(--line);border-radius:12px;font:700 1.05rem var(--font);outline:none}.who input:focus{border-color:var(--red)}
-#err .use{display:block;width:100%;margin-top:8px;background:var(--ink);box-shadow:none}.mine{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}.mine b{font:italic 900 1.1rem var(--display)}.mine span{flex:1}.mine small{display:block;color:var(--muted)}.mine.ok{background:#166534;color:#fff}.mine.ok small{color:#fff}`;
+#err .use{display:block;width:100%;margin-top:8px;background:var(--ink);box-shadow:none}${MINE_CSS}`;
 
 const LABEL = (o: { status: string; call: unknown }) => (o.status === "pending" ? "Received" : o.call ? "Ready: pick it up at the counter" : "Being prepared");
 
@@ -74,6 +77,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     const mine = data.mine
       .map(({ name, order: o }) => `<a class="card mine${o.call ? " ok" : ""}" href="/p/o/${esc(o.public_id)}"><span><b>${esc(name)} #${esc(o.short_code)}</b><small>${LABEL(o)}</small></span>Open</a>`)
       .join("");
+    if (isClosed(shop)) return closedPage(reply, { shop, href: req.url, mine, css: MINE_CSS });
     const nonce = newNonce();
     const page = renderMenu({
       shop, table: { label: "" }, items: data.items, best: data.best, bill: null, branding: data.branding, nonce,
@@ -116,7 +120,7 @@ export async function pickupGuestRoutes(app: FastifyInstance): Promise<void> {
     const found = await withTenant(shopId, async (tx) => ({ o: await loadOrder(tx, p.data.publicId), settings: await pickupSettings(tx, shopId) }));
     const o = found.o;
     if (!o?.pickup) return missing();
-    return sendPage(reply, orderPage(o.shop, { ...o, pickup: o.pickup }, found.settings?.enabled ? menuPath(o.shop, found.settings) : null));
+    return sendPage(reply, orderPage(o.shop, { ...o, pickup: o.pickup }, found.settings?.enabled && !isClosed(o.shop) ? menuPath(o.shop, found.settings) : null));
   });
 
   app.get("/p/o/:publicId/live", async (req, reply) => pingOrder(req, reply));

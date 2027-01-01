@@ -296,3 +296,10 @@ the section's name). A "Sections" button stays in the tab bar and opens the same
 (D-27) stays. Items whose names differ only by a known size word are one card with a row per size: they are still
 separate menu items, so prices, stock, orders and bills do not change. An item without a photo is a slim row
 instead of a large coloured tile, and photo cards fill up beside each other first.
+
+**D-43 - Staff close the shop by hand, and open it by hand.** Nidup wants a QR code to be useless once the shop
+has closed (1 January 2027). Chose one switch for the whole shop over opening hours, because small shops close
+when the last guest leaves, and over switching off each table. Guests see a closed page without the menu. A
+phone that already ordered still sees its bill. Only guests are stopped: staff finish open orders, take payment,
+phone orders and counter sales. The risk is forgetting to open again, so the board says "closed" on every tab, turns
+red after 5 hours, and asks at every unlock. It is separate from the operator's pause (`shops.status`).

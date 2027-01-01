@@ -53,6 +53,7 @@
 
 | 19 | Two groups at one table, two bills | LIVE since 30 December 2026 | `docs/phases/phase-19-two-bills.md` | `src/orders/tableBill.ts`, `src/billing/split.ts` |
 | 20 | Phone orders | BUILT on `phone-orders`, not live | `docs/phases/phase-20-phone-orders.md` | `src/phone/*`, `public/staff/phone.js` |
+| 25 | Close the shop: QR codes off until staff open again | BUILT on `close-shop`, not live | `docs/phases/phase-25-close-shop.md` | `src/menu/closed.ts`, `src/staff/shop.ts` |
 
 ## Conventions
 - **Validation:** zod schemas at every route boundary; parse, never trust. One schema file per module.

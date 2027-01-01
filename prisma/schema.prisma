@@ -101,6 +101,8 @@ model Shop {
   /// Sink tier only: where forwarded orders go. The bot token is server config, never stored here.
   sink_kind           SinkKind?
   sink_target         String? // e.g. a Telegram chat id
+  /// Staff closed the shop for guests' QR codes (D-43): when. Null = open.
+  closed_at           DateTime?  @db.Timestamptz(6)
   created_at          DateTime   @default(now()) @db.Timestamptz(6)
 
   users            User[]

@@ -8,7 +8,7 @@
  * All customer text (item notes) is inserted with textContent, never innerHTML. */
 (function () {
   "use strict";
-  var VERSION = "staff-shell-v25"; // same as CACHE in sw.js
+  var VERSION = "staff-shell-v28"; // same as CACHE in sw.js
   var S = { token: null, snap: null, tab: "orders", queue: [], es: null, pollTimer: null, sseRetry: 0, mode: "off", audio: null, soundOn: false };
   var $ = function (s) { return document.querySelector(s); };
   var app = $("#app");
@@ -78,7 +78,7 @@
 
   // ---------- login / setup ----------
   function showPin(msg) {
-    stopLive(); S.token = null; drawnTab = ""; $("#paused").hidden = true; $("#tabs").hidden = true; drawInstall(); $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
+    stopLive(); S.token = null; drawnTab = ""; $("#paused").hidden = true; $("#closed").hidden = true; $("#shut").hidden = true; $("#tabs").hidden = true; drawInstall(); $("#logout").hidden = true; $("#alert").hidden = true; stopAlarm();
     var pin = "", dots = h("div", { cls: "dots", text: "" }), err = h("p", { cls: "err", text: msg || "" });
     function key(d) { return h("button", { type: "button", text: d, on: { click: function () { unlockAudio(); if (pin.length < 8) { pin += d; dots.textContent = "•".repeat(pin.length); } } } }); }
     var pad = h("div", { cls: "pad" });
@@ -89,7 +89,7 @@
       if (pin.length < 4) return;
       req("POST", "/auth/staff/pin", { pin: pin }).then(function (r) {
         pin = ""; dots.textContent = "";
-        if (r.ok) { S.token = r.body.access_token; startBoard(); return; }
+        if (r.ok) { S.token = r.body.access_token; greet = true; startBoard(); return; }
         var code = r.body && r.body.error && r.body.error.code;
         if (code === "DEVICE_NOT_REGISTERED") return showSetup();
         err.textContent = (r.body && r.body.error && r.body.error.message) || "Could not unlock";
@@ -256,6 +256,7 @@
   function render() {
     if (!S.snap || $("#tabs").hidden) return;
     $("#paused").hidden = !S.snap.paused;
+    drawClosed();
     var tab = $("#tabs [data-tab=phone]"), calls = S.snap.phone ? T.count() : 0;
     tab.hidden = !S.snap.phone; tab.textContent = calls ? "Phone " + calls : "Phone";
     if (S.tab === "phone" && !S.snap.phone) S.tab = "orders";
@@ -682,6 +683,44 @@
     });
     bar.appendChild(pay); wrap.appendChild(bar);
   }
+
+  // ---------- closed shop (D-43) ----------
+  // Closed: no QR code takes orders. Forgetting to open again would cost a day's orders, so the board says
+  // it on every tab, in red once it has been closed for some hours, and asks at every unlock.
+  var greet = false, STALE_MS = 5 * 3600000;
+  function closedFor() { return Date.now() + (S.skew || 0) - Date.parse(S.snap.closed_at); }
+  function closedSince() {
+    var d = new Date(S.snap.closed_at), t = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " + t;
+  }
+  function drawClosed() {
+    var b = $("#closed"), shut = !!S.snap.closed_at && !S.snap.paused, text = "";
+    $("#shut").hidden = shut || S.snap.paused;
+    if (shut) {
+      var stale = closedFor() >= STALE_MS;
+      text = (stale ? "Still closed since " : "Shop closed since ") + closedSince() + ". QR codes are off. Tap to open.";
+      b.className = "banner shut" + (stale ? " hot" : "");
+    }
+    if (b.textContent !== text) b.textContent = text;
+    b.hidden = !shut;
+    if (greet && !document.querySelector("dialog[open]")) { greet = false; if (shut && closedFor() > 30 * 60000) askOpen(); }
+  }
+  function setClosed(closed) {
+    api("PUT", "/staff/shop/closed", { closed: closed }).then(function (r) {
+      if (!r.ok) return toast(errText(r, "Nothing was changed. Try again."), 8000);
+      S.snap.closed_at = r.body.closed_at; render();
+      toast(closed ? "Shop is closed. Guests cannot order with the QR codes." : "Shop is open. Guests can order again.", 5000);
+    }).catch(function (e) { if (e.message !== "auth" && e.message !== "upgrade") toast("Needs a connection. Nothing was changed.", 6000); });
+  }
+  function askOpen() { ask("Open the shop?", "It has been closed since " + closedSince() + ". Guests can order with the QR codes again once you open.", "Open shop", function () { setClosed(false); }); }
+  function askClose() {
+    var cooking = allOrders(S.snap).filter(function (o) { var st = effective(o).status; return st === "pending" || st === "preparing"; }).length, bills = S.snap.sessions.length, left = [];
+    if (cooking) left.push(cooking + (cooking === 1 ? " order" : " orders") + " not served yet");
+    if (bills) left.push(bills + (bills === 1 ? " bill" : " bills") + " not paid yet");
+    ask("Close the shop?", "Guests who scan a QR code will see that you are closed and cannot order, until you open again." + (left.length ? " You still have " + left.join(" and ") + ". You can finish them as usual." : ""), "Close shop", function () { setClosed(true); });
+  }
+  $("#shut").addEventListener("click", askClose);
+  $("#closed").addEventListener("click", askOpen);
 
   // ---------- alert ----------
   // One ding for each order that arrives. If one is still waiting after 2 minutes, a reminder every

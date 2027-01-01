@@ -8,6 +8,7 @@ import { AppError, badRequest, notFound } from "../lib/errors.js";
 import { effectiveGstRate, lineGst } from "../lib/money.js";
 import { limitOrder } from "../lib/ratelimit.js";
 import { findActiveTable, findShopBySlug, readCustomerId } from "../menu/context.js";
+import { refuseIfClosed } from "../menu/closed.js";
 import { MenuParams } from "../menu/schemas.js";
 import { CreateOrderBody } from "./schemas.js";
 import { takeStock } from "./stock.js";
@@ -30,6 +31,7 @@ type Created = { public_id: string; short_code: string; order_id: string; create
  * Place an order for a table. One transaction:
  *  - serialise per shop (advisory lock) so the choice of bill and the daily short code cannot race,
  *  - replay the same client_ref -> return the existing order (flaky 4G retries),
+ *  - refuse when staff have closed the shop (menu/closed.ts),
  *  - refuse unavailable / deleted items server-side,
  *  - choose the bill (tableBill.ts): this phone's, the table's current one, a new one, or ask the guest,
  *  - snapshot price and GST rate onto every line, append the creation event,
@@ -47,6 +49,8 @@ export async function placeOrder(shop: Shop, table: Table, body: CreateOrderBody
       const items = existing.items.map((i) => ({ item_id: i.item_id, qty: i.qty + i.removed_qty }));
       return { public_id: existing.public_id, short_code: existing.short_code, order_id: existing.id, created: false, items };
     }
+
+    await refuseIfClosed(tx, shop.id);
 
     const lines = mergeLines(body.items);
     const byId = await loadOrderable(tx, lines);
