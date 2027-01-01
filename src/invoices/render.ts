@@ -121,7 +121,11 @@ export function layout(doc: InvoiceDoc, cols = COLS): Line[] {
   add(rule("="));
   add(two(doc.kind === "credit_note" ? "TOTAL CREDITED (Nu)" : "TOTAL (Nu)", nu(doc.total), cols), "bold");
   add(rule("="));
-  if (doc.payment_method) add(`Paid by: ${paidByLabel(doc.payment_method, doc.payment_app)}`);
+  if (doc.payments?.length) {
+    add(doc.kind === "proforma" ? "Paid so far:" : "Paid by:");
+    doc.payments.forEach((p) => sum(`  ${p.label}`, p.amount));
+    if (doc.kind === "proforma") add(two("LEFT TO PAY (Nu)", nu(String(doc.payments.reduce((left, p) => left - Number(p.amount), Number(doc.total)))), cols), "bold");
+  } else if (doc.payment_method) add(`Paid by: ${paidByLabel(doc.payment_method, doc.payment_app)}`);
   if (doc.in_kitchen) add(`Note: ${doc.in_kitchen} order(s) still in the kitchen, not on this bill.`);
   if (reg) add(doc.shop.prices_include_gst ? `Menu prices include ${rate}% GST.` : `GST ${rate}% added to menu prices.`);
   L.push({ text: "", style: "normal" });

@@ -342,7 +342,7 @@ ${p ? p.form : shop.tier === "sink" ? `<p class="fine">Your order goes to the co
   const brand = logo ? `<span class="brand"><img class="logo" src="${logo}" alt="" width="40" height="40"><span class="wm">${wordmark(shop.name)}</span></span>` : `<span class="wm">${wordmark(shop.name)}</span>`;
   const body = `<header class="top"><div class="in">${brand}${cartBtn}</div></header>
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
-${sentBanner}${p ? p.top : renderBill(a.bill, shop, undefined, { folded: true })}
+${sentBanner}${(a.foodWaiting ?? []).map(foodCard).join("")}${p ? p.top : renderBill(a.bill, shop, undefined, { folded: true })}
 ${picker.html}${catNav}
 ${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 ? `<p id="pg-live" class="sr" aria-live="polite"></p>` : ""}` : `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
@@ -350,5 +350,5 @@ ${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a 
 </main>
 ${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}${hasPhoto ? `\n<script nonce="${a.nonce}">${PHOTO_SCRIPT}</script>` : ""}`;
 
-  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS + PICKER_CSS + (hasPhoto ? PHOTO_CSS : ""), body };
+  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + FOOD_CSS + (choice ? CHOICE_CSS : "") + BOOK_CSS + PICKER_CSS + (hasPhoto ? PHOTO_CSS : ""), body };
 }

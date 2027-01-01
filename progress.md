@@ -19,6 +19,7 @@
 - **Fourth update, live since 30 December 2026, 5:52 pm (commit 23476d8):** phase 19, two groups at one table get two bills. Backup and restore test passed first, live data unchanged. Not tried on real phones yet.
 - **Fifth update, live since 30 December 2026, 6:49 pm (commit c42d534):** the ring after closing the tab and a notification with the restaurant's name (phase 15). No database change. Not tried on real phones yet.
 - **Built, not live:** branch `clear-allow-question`, a full-screen notification question with an arrow to Chrome's Allow. Waits for Nidup's yes.
+- **Built, not live:** branch `shared-payments`, one bill with several payments (phase 21). Waits for Nidup to try it.
 - **NEXT ACTION:** Nidup sets an own admin password with the reset command and signs in (no sign-in yet), then adds the 3 new shops and prints their QR codes.
 - **Blockers:**
   - Phase 9: nightly backups are not running yet. Nidup has to choose the off-site place and GitHub secrets. Neon runs Postgres 18, and this computer only has the 17 tools installed.
@@ -53,6 +54,7 @@
 
 | 19 | Two groups at one table, two bills | LIVE since 30 December 2026 | `docs/phases/phase-19-two-bills.md` | `src/orders/tableBill.ts`, `src/billing/split.ts` |
 | 20 | Phone orders | BUILT on `phone-orders`, not live | `docs/phases/phase-20-phone-orders.md` | `src/phone/*`, `public/staff/phone.js` |
+| 21 | One bill, several payments | BUILT on `shared-payments`, not live | `docs/phases/phase-21-shared-payments.md` | `src/billing/payments.ts` |
 | 23 | Drinks first, food later | BUILT on `drinks-first`, not live | `docs/phases/phase-23-drinks-first.md` | `src/orders/drinksFirst.ts` |
 
 ## Conventions

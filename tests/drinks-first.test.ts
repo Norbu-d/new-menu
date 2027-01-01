@@ -177,6 +177,7 @@ describe("drinks first: what the guest sees", () => {
 
   it("the menu offers the choice only where it is on", async () => {
     assert.match((await menu()).body, /<fieldset id="when"/);
+    for (const css of [/#when\{/, /\.food\{/]) assert.match((await menu()).body, css); // and it is styled
     const nt = await addTable(N.shopId, "N1");
     await addItem(N.shopId, "Coke", "60.00", { category: "Drinks" });
     assert.doesNotMatch((await menu(undefined, nt, N.slug)).body, /<fieldset id="when"|data-k=/);
