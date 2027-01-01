@@ -6,6 +6,9 @@ import { CART_SCRIPT } from "./cartScript.js";
 import { BOOK_SCRIPT, BOOK_CSS } from "./bookScript.js";
 import { PHOTO_CSS, PHOTO_SCRIPT } from "./photoScript.js";
 import { dishPhoto, photoColor } from "./photos.js";
+import { isDrinkSection } from "./drinks.js";
+import { groupSizes } from "./sizes.js";
+import { PICKER_CSS, renderPicker } from "./picker.js";
 import { imageUrl } from "../media/images.js";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -58,19 +61,13 @@ export function renderBill(view: SessionView | null, shop: Shop, highlightOrderI
 <p class="fine">Check this matches what you ordered. Cancelled orders and removed items are not charged. Any service charge is added at billing.</p></details>`;
 }
 
-/** Tile colourways, rotating dish by dish: pale grounds with one strong ink each, like product shots. */
-const TINTS = 6;
-
-/** The big word on a dish tile: the dish's first word, set large, italic and cropped by the tile. */
-const tileWord = (name: string) => (name.trim().split(/\s+/)[0] ?? "").slice(0, 9);
-
 /** Line icons for the category circles, picked from the category's name. Unknown names get a plate. */
 const CAT_ICONS: [RegExp, string][] = [
   [/start|snack|appet|small\s*plate/i, "M15 3.5a5.5 5.5 0 0 1 5.5 5.5c0 3.6-3.4 6-6.8 6l-3.9 3.9a2.1 2.1 0 1 1-3-3l3.9-3.9c0-3.4 2-8.5 4.3-8.5zM9 15l-1.2-1.2"],
   [/momo|dumpl|shabal/i, "M3 15c0-4.4 4-8 9-8s9 3.6 9 8zM7.5 11.5c.8-1 .8-2.2.5-3.3M12 7V5M16.5 11.5c-.8-1-.8-2.2-.5-3.3M3 15h18"],
-  [/drink|tea|coffee|juice|beverage|lassi|beer|wine|soda|shake/i, "M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2"],
+  [/drink|tea|coffee|juice|beverage|lassi|beer|wine|soda|shake|smoothie/i, "M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2"],
   [/side|salad|veg|green/i, "M5 19C5 11 11 5 19 5c0 8-6 14-14 14zM5 19l7-7"],
-  [/rice|noodle|thukpa|soup|bowl|ramen/i, "M3 12h18a9 9 0 0 1-18 0zM14 3l-3 9M19 4l-6 8"],
+  [/rice|noodle|thukpa|soup|bowl|ramen|spaghetti|pasta|chowmein|bathup/i, "M3 12h18a9 9 0 0 1-18 0zM14 3l-3 9M19 4l-6 8"],
   [/dessert|sweet|ice|cake/i, "M8 10a4 4 0 1 1 8 0zM8 10l4 11 4-11"],
   [/main|curry|datshi|meat|chicken|pork|beef|fish|special/i, "M4 13h16a8 8 0 0 1-16 0zM12 13V9M8 6c0-2 2-2 2-4M14 6c0-2 2-2 2-4"],
 ];
@@ -115,7 +112,7 @@ export const MENU_CSS = `
 .vegt{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:16px;padding:0 14px;font:600 .88rem var(--font);color:var(--ink2);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .vegt[aria-pressed="true"]{background:#ECF7EF;border-color:#BFE3C9;color:#166534}
 .tabs{position:sticky;top:0;z-index:6;margin:12px -16px 0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 16px -12px rgba(20,20,23,.18)}
-.tabs-in{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 16px;max-width:792px;margin:0 auto;overscroll-behavior-x:contain}
+.tabs-in{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 16px;max-width:792px;margin:0 auto;overscroll-behavior-x:contain}
 .tabs-in::-webkit-scrollbar{display:none}
 .tab{flex:none;display:flex;align-items:center;gap:8px;padding:4px 15px 4px 4px;border-radius:999px;background:var(--soft);color:var(--ink2);text-decoration:none;font-weight:650;font-size:.9rem;transition:background .25s,color .25s,box-shadow .25s}
 .tab .ti{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#fff;transition:background .25s}
@@ -126,15 +123,12 @@ export const MENU_CSS = `
 .cat:last-of-type{min-height:calc(100vh - 170px)}
 .ch{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 10px}
 .ch h2{font:italic 900 1.25rem/1.2 var(--display);letter-spacing:-.015em;margin:0}.ch span{font-size:.82rem;color:var(--muted);font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense;gap:12px}
 @media(min-width:620px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .it{min-width:0;background:#fff;border:1px solid var(--line);border-radius:20px;padding:8px 8px 12px;display:flex;flex-direction:column;position:relative;box-shadow:0 6px 18px rgba(20,20,23,.05);transition:border-color .2s}
 .it.in{border-color:var(--red);box-shadow:0 0 0 1px var(--red),0 6px 18px rgba(20,20,23,.05)}
-.tile{height:124px;border-radius:14px;overflow:hidden;position:relative;display:flex;align-items:flex-end}
+.tile{height:124px;border-radius:14px;overflow:hidden;position:relative}
 .tile.ph{background:var(--soft)}.tile img{width:100%;height:100%;object-fit:cover;display:block;}
-.tile b{font:italic 900 3.5rem/.78 var(--display);letter-spacing:-.05em;margin:0 0 -6px -2px;white-space:nowrap;transform:skewX(-4deg)}
-.t0{background:#F3F4F6;color:#1F1F25}.t1{background:#FDECEC;color:#D62027}.t2{background:#EEF2F7;color:#334155}
-.t3{background:#FFF3E3;color:#C2410C}.t4{background:#ECF7EF;color:#15803D}.t5{background:#F4F1EC;color:#57534E}
 .bdg{position:absolute;top:14px;left:14px;padding:3px 9px;border-radius:7px;font:700 .68rem/1.4 var(--font);color:#fff;background:var(--ink)}
 .bdg.best{background:var(--red)}
 .nm{font-weight:700;margin:10px 4px 0;line-height:1.25;font-size:.95rem}.dz{display:block;font-size:.82rem;color:var(--muted);font-weight:500;margin-top:1px}
@@ -143,12 +137,18 @@ export const MENU_CSS = `
 .veg::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--leaf)}.veg.nv{border-color:var(--red)}.veg.nv::after{background:var(--red)}
 .ft{display:flex;align-items:center;justify-content:space-between;margin:auto 4px 0;padding-top:6px;gap:6px;flex-wrap:wrap}
 .pr{font:800 1.02rem var(--display);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.it.row{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;padding:9px 11px 9px 12px;border-radius:16px;box-shadow:none}
+.it.grp{grid-column:1/-1;flex-direction:row;gap:12px;padding:10px 11px 10px 10px}.it.grp .tile{flex:none;width:104px;height:104px}
+@media(max-width:379px){.it.grp .tile{width:76px;height:76px}}
+.tx{flex:1;min-width:0}.tx .nm{margin:0}.tx .ds,.tx .sub{margin-left:0;margin-right:0}.tx .pr{font-size:.95rem;color:var(--ink)}
+.tx .bdg{position:static;display:inline-block;margin-left:7px;vertical-align:1px;white-space:nowrap}
+.vr{display:flex;align-items:center;gap:8px;min-height:50px;border-top:1px solid var(--line)}.pr + .vr{margin-top:8px}.vl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.vn{font-weight:650;font-size:.9rem}.vp{font:800 .9rem var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
 .qty{display:flex;align-items:center;gap:2px;border-radius:12px;transition:background .2s}
-.it .qty{position:absolute;right:14px;top:82px}
+.it .ft .qty{position:absolute;right:14px;top:82px}
 .qty button{width:44px;height:44px;border-radius:11px;border:0;background:var(--ink);color:#fff;font:700 1.15rem/1 var(--display);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 14px rgba(20,20,23,.22);transition:transform .12s var(--ease),background .2s}
 .qty button:active{transform:scale(.86)}
 .qty .q,.qty [data-d="-1"]{display:none}.in .qty{background:#fff;padding:3px;border-radius:14px;box-shadow:0 4px 14px rgba(20,20,23,.22)}#lines .in .qty,#lines .qty{background:var(--soft);box-shadow:none}.in .qty .q,.in .qty [data-d="-1"]{display:grid}
-.in .qty button{width:40px;height:40px}.it.in .qty{right:11px;top:81px}.in .qty button:last-child{background:var(--red);box-shadow:none}
+.in .qty button{width:40px;height:40px}.it.in .ft .qty{right:11px;top:81px}.in .qty button:last-child{background:var(--red);box-shadow:none}
 .in .qty [data-d="-1"]{background:#fff;color:var(--ink);box-shadow:none}.q{min-width:1.3em;text-align:center;font-weight:800;place-items:center;font-size:.92rem}
 .so{opacity:.55}.so .tile{filter:grayscale(1)}.tag{font-size:.74rem;font-weight:700;color:var(--muted);background:var(--soft);border-radius:8px;padding:4px 8px}
 .credit{text-align:center;font-size:.78rem;margin:28px 0 0}.credit a{color:var(--muted)}
@@ -239,35 +239,59 @@ export function renderMenu(a: {
   const entries = [...cats.entries()];
   const sections = entries
     .map(([cat, items], ci) => {
-      const cards = items
-        .map((it, ii) => {
-          const tint = `t${(ci * 2 + ii) % TINTS}`;
-          const paise = it.price.mul(100).toFixed(0);
+      const drinks = isDrinkSection(cat);
+      // Dishes that differ only by size share one card, with a row and a button for each size.
+      const dishes = groupSizes(items);
+      const add = (it: MenuItem) =>
+        !it.available
+          ? `<span class="tag">Sold out</span>`
+          : canOrder
+            ? `<div class="qty"><button type="button" data-d="-1" aria-label="Remove one ${esc(it.name)}">&minus;</button><span class="q" aria-live="polite">0</span><button type="button" data-d="1" aria-label="Add one ${esc(it.name)}">+</button></div>`
+            : "";
+      const ids = (it: MenuItem) => (it.available && canOrder ? ` data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-p="${it.price.mul(100).toFixed(0)}"` : "");
+      const cards = dishes
+        .map((d, ii) => {
+          const it = d.items[0]!;
+          const sizes = d.items.length > 1;
           const dz = it.name_dzongkha ? `<span class="dz" lang="dz">${esc(it.name_dzongkha)}</span>` : "";
-          const badge = best.has(it.id) ? `<span class="bdg best">Best seller</span>` : fresh.has(it.id) ? `<span class="bdg">New</span>` : "";
-          const sub = `<span class="sub"><span class="veg${it.is_veg ? "" : " nv"}" aria-hidden="true"></span>${it.is_veg ? "Veg" : "Non-veg"}</span>`;
-          const photo = photoOf(it);
+          const badge = d.items.some((i) => best.has(i.id)) ? `<span class="bdg best">Best seller</span>` : d.items.some((i) => fresh.has(i.id)) ? `<span class="bdg">New</span>` : "";
+          const veg = `<span class="veg${it.is_veg ? "" : " nv"}" aria-hidden="true"></span>${it.is_veg ? "Veg" : "Non-veg"}`;
+          const photo = d.items.map(photoOf).find(Boolean);
           const tile = photo
             ? `<div class="tile ph"${photoColor(photo) ? ` style="background:${photoColor(photo)}"` : ""}><img src="${photo}" alt="" width="400" height="300"${ci === 0 && ii < EAGER ? ` fetchpriority="high"` : ` loading="lazy"`} decoding="async"></div>`
-            : `<div class="tile ${tint}" aria-hidden="true"><b>${esc(tileWord(it.name))}</b></div>`;
+            : "";
           const desc = it.description ? `<p class="ds">${esc(it.description)}</p>` : "";
-          const info = `${tile}${badge}<div class="nm">${esc(it.name)}${dz}</div>${desc}${sub}`;
+          // "drinks" is added so a guest who types it finds every beer, tea and juice.
+          const search = esc(`${d.items.map((i) => i.name).join(" ")} ${it.name_dzongkha ?? ""} ${cat}${drinks ? " drinks" : ""} ${it.description ?? ""}`.toLowerCase());
+          const attrs = `data-s="${search}" data-v="${it.is_veg ? "1" : "0"}"`;
+          const so = d.items.every((i) => !i.available) ? " so" : "";
+          if (sizes) {
+            const prices = d.items.map((i) => i.price).sort((x, y) => x.cmp(y));
+            const range = `${formatNu(prices[0]!)} to ${formatNu(prices[prices.length - 1]!)}`;
+            const rows = d.items.map((i, k) => `<div class="vr"${ids(i)}><span class="vl"><span class="vn">${esc(d.sizes[k]!)}</span><span class="vp">${esc(formatNu(i.price))}</span></span>${add(i)}</div>`).join("");
+            return `<article class="it grp${so}" ${attrs}>${tile}<div class="tx"><div class="nm">${esc(d.name)}${badge}${dz}</div>${desc}<span class="sub">${veg}</span><span class="pr" hidden>${esc(range)}</span>${rows}</div></article>`;
+          }
           const price = `<span class="pr">${esc(formatNu(it.price))}</span>`;
-          const search = esc(`${it.name} ${it.name_dzongkha ?? ""} ${cat} ${it.description ?? ""}`.toLowerCase());
-          const v = it.is_veg ? "1" : "0";
-          if (!it.available) return `<article class="it so" data-s="${search}" data-v="${v}">${info}<div class="ft">${price}<span class="tag">Sold out</span></div></article>`;
-          if (!canOrder) return `<article class="it" data-s="${search}" data-v="${v}">${info}<div class="ft">${price}</div></article>`;
-          return `<article class="it" data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-p="${paise}" data-s="${search}" data-v="${v}">${info}
-<div class="ft">${price}<div class="qty"><button type="button" data-d="-1" aria-label="Remove one ${esc(it.name)}">&minus;</button><span class="q" aria-live="polite">0</span><button type="button" data-d="1" aria-label="Add one ${esc(it.name)}">+</button></div></div></article>`;
+          // No photo: a slim row instead of an empty tile.
+          if (!photo) return `<article class="it row${so}"${ids(it)} ${attrs}><div class="tx"><div class="nm">${esc(it.name)}${badge}${dz}</div>${desc}<span class="sub">${price}${veg}</span></div>${add(it)}</article>`;
+          return `<article class="it${so}"${ids(it)} ${attrs}>${tile}${badge}<div class="nm">${esc(it.name)}${dz}</div>${desc}<span class="sub">${veg}</span>
+<div class="ft">${price}${add(it)}</div></article>`;
         })
         .join("");
-      const n = items.length;
-      return `<section class="cat" id="c${ci}"><div class="ch"><h2>${esc(cat)}</h2><span>${n} ${n === 1 ? "dish" : "dishes"}</span></div><div class="grid">${cards}</div></section>`;
+      const n = dishes.length;
+      const unit = drinks ? "drink" : "dish";
+      return `<section class="cat" id="c${ci}"><div class="ch"><h2>${esc(cat)}</h2><span>${n} ${n === 1 ? unit : drinks ? "drinks" : "dishes"}</span></div><div class="grid">${cards}</div></section>`;
     })
     .join("");
+  const picker = renderPicker(
+    entries.map(([cat, items]) => {
+      const pic = items.find((i) => i.photo_id) ?? items.find((i) => dishPhoto(i.name));
+      return { name: cat, drinks: isDrinkSection(cat), photo: pic ? (imageUrl(shop.slug, pic.photo_id, 160) ?? dishPhoto(pic.name)) : null, icon: catIcon(cat) };
+    }),
+  );
   const catNav =
     entries.length > 1
-      ? `<nav class="tabs" aria-label="Menu sections"><div class="tabs-in">${entries.map(([cat], ci) => `<a class="tab${ci === 0 ? " on" : ""}" href="#c${ci}"><span class="ti">${catIcon(cat)}</span>${esc(cat)}</a>`).join("")}</div></nav>`
+      ? `<nav class="tabs" aria-label="Menu sections">${picker.button}<div class="tabs-in">${entries.map(([cat], ci) => `<a class="tab${ci === 0 ? " on" : ""}" href="#c${ci}"><span class="ti">${catIcon(cat)}</span>${esc(cat)}</a>`).join("")}</div></nav>`
       : "";
   const hasVeg = a.items.some((i) => i.is_veg) && a.items.some((i) => !i.is_veg);
   const vegToggle = canOrder && hasVeg ? `<button type="button" class="vegt" id="vegt" aria-pressed="false"><span class="veg" aria-hidden="true"></span>Veg only</button>` : "";
@@ -309,12 +333,12 @@ ${p ? p.form : shop.tier === "sink" ? `<p class="fine">Your order goes to the co
   const body = `<header class="top"><div class="in">${brand}${cartBtn}</div></header>
 <main>${searchBox}${hero}${note ? `<p class="meta">${esc(note)}</p>` : ""}
 ${sentBanner}${p ? p.top : renderBill(a.bill, shop, undefined, { folded: true })}
-${catNav}
+${picker.html}${catNav}
 ${sections ? `<div class="book" id="book">${sections}</div>${entries.length > 1 ? `<p id="pg-live" class="sr" aria-live="polite"></p>` : ""}` : `<p class="empty">The menu is being updated. Please ask the staff.</p>`}
 <p id="none" hidden>No dishes match. Try another word.</p>
 ${a.items.some((i) => !i.photo_id && dishPhoto(i.name)) ? `<p class="credit"><a href="/credits">Photo credits</a></p>` : ""}
 </main>
 ${ordering}${entries.length > 1 ? `\n<script nonce="${a.nonce}">${BOOK_SCRIPT}</script>` : ""}${hasPhoto ? `\n<script nonce="${a.nonce}">${PHOTO_SCRIPT}</script>` : ""}`;
 
-  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS + (hasPhoto ? PHOTO_CSS : ""), body };
+  return { title: p ? p.title : `${shop.name}, Table ${table.label}`, css: MENU_CSS + BOOK_CSS + PICKER_CSS + (hasPhoto ? PHOTO_CSS : ""), body };
 }

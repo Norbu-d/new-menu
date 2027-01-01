@@ -63,9 +63,9 @@ export async function toStoredImage(input: Buffer, kind: ImageKind): Promise<{ b
   }
 }
 
-/** Widths the menu asks for: a dish card, and a cover across a phone. Any other `w` gets the full photo. */
-const SMALL: Record<string, number> = { "400": 400, "800": 800 };
-export const imageUrl = (slug: string, id: string | null | undefined, w?: 400 | 800): string | null => (id ? `/m/${slug}/img/${id}${w ? `?w=${w}` : ""}` : null);
+/** Widths the menu asks for: a dish card, a cover across a phone, and a round section picture. Any other `w` gets the full photo. */
+const SMALL: Record<string, number> = { "160": 160, "400": 400, "800": 800 };
+export const imageUrl = (slug: string, id: string | null | undefined, w?: 160 | 400 | 800): string | null => (id ? `/m/${slug}/img/${id}${w ? `?w=${w}` : ""}` : null);
 
 /** The last small copies made, a few MB at most. A photo's id never changes content, so no expiry. */
 const smallCopies = new Map<string, Buffer>();

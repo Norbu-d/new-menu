@@ -8,7 +8,7 @@ import { esc, newNonce, sendPage } from "../lib/html.js";
  * customer's phone never fetches from a third party. Every photo is freely licensed; public/dishes/
  * credits.json records author, licence and source, and /credits shows them (attribution licences
  * require it). Guests get the .webp copy (400x300, about 15 KB, made from the .jpg with sharp); the
- * .jpg is the original, still used by the landing page. A dish with no match keeps its typographic tile.
+ * .jpg is the original, still used by the landing page. A dish with no match is shown as a row without a picture.
  */
 const DIR = new URL("../../public/dishes/", import.meta.url);
 

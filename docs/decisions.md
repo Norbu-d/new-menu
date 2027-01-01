@@ -287,3 +287,12 @@ Started, it is a pickup order (D-33) in the caller's name. Guests who eat in get
 moves to that table's bill with the same question as D-37 when the table already has one. It is the operator's switch
 (D-34), off for every shop. Phone numbers are erased 30 days after the order ends. Advance payments are only a
 note for now, because a bill takes one payment.
+
+**D-42 - Every section is shown as a picture above the first page, and sizes share one card.** Nidup scanned a
+113-item menu as a guest and had to swipe through 16 food sections to reach the drinks (1 January 2027). Chose a
+picker of round pictures over only a better tab bar, because a guest can choose only from what is on screen. It
+shows from 5 sections; from 9 sections with both kinds it has a Food and a Drinks side (`drinks.ts` decides, by
+the section's name). A "Sections" button stays in the tab bar and opens the same picker as a sheet. The book
+(D-27) stays. Items whose names differ only by a known size word are one card with a row per size: they are still
+separate menu items, so prices, stock, orders and bills do not change. An item without a photo is a slim row
+instead of a large coloured tile, and photo cards fill up beside each other first.
