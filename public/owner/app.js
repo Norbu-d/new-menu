@@ -120,6 +120,8 @@
       S.shop = r.body.shop; $("#shop").textContent = S.shop.name; $("#plan").textContent = PLAN[S.shop.tier] || "Owner";
       $("#avatar").textContent = (S.shop.name || "?").trim().charAt(0).toUpperCase();
       $("#date-pill").textContent = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Thimphu", weekday: "short", day: "numeric", month: "short" });
+      // Only the Full plan has an order board. The owner's own sign-in opens it, without the staff PIN.
+      all("[data-staff]").forEach(function (a) { a.hidden = S.shop.tier !== "full"; });
       var sc = $("#side-card"); clear(sc);
       if (S.shop.tier !== "full") sc.appendChild(h("div", { cls: "plan-card" }, h("b", { text: "See where the money goes" }), h("p", { text: "The Full plan records every order, checks cash against food served and flags late cancellations." }),
         h("button", { type: "button", cls: "btn", text: "What Full adds", on: { click: function () { show("revenue"); } } })));

@@ -109,8 +109,9 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em}
 .more{position:fixed;inset:0;z-index:40;background:rgba(20,20,23,.45);animation:fade .2s ease-out}
 .more-sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:26px 26px 0 0;padding:10px 14px max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:8px;animation:up .32s var(--ease)}
 .more-sheet .grab{grid-column:1/-1;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 8px}
-.more-sheet button{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);background:#fff;border-radius:var(--r);font-weight:600;text-align:left;transition:transform .15s,background .2s}
-.more-sheet button:active{transform:scale(.97)}
+.more-sheet button,.more-sheet a{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);background:#fff;border-radius:var(--r);font-weight:600;text-align:left;transition:transform .15s,background .2s}
+.more-sheet a,a.signout{text-decoration:none}.more-sheet a{color:inherit}
+.more-sheet button:active,.more-sheet a:active{transform:scale(.97)}
 .more-sheet button.on{background:var(--red-soft);color:var(--red);border-color:transparent}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}

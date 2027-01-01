@@ -26,6 +26,19 @@ describe("landing page", () => {
     assert.doesNotMatch(res.body, /<script(?! src="| type="application\/ld\+json")|<style|style="/);
   });
 
+  it("keeps Owner login in the top bar on phones", async () => {
+    const page = (await app.inject({ method: "GET", url: "/" })).body;
+    const bar = /<header class="nav"[\s\S]*?<\/header>/.exec(page)![0];
+    const link = /<a class="([^"]*)" href="\/owner\/">Owner login<\/a>/.exec(bar);
+    assert.ok(link, "the top bar links to the owner login");
+    assert.ok(!link[1]!.split(" ").includes("hide-s"), "hide-s hides it on phones");
+  });
+
+  it("links the owner dashboard to the staff page, in the sidebar and under More", async () => {
+    const page = (await app.inject({ method: "GET", url: "/owner/" })).body;
+    assert.equal(page.match(/<a [^>]*href="\/staff\/" data-staff hidden>/g)?.length, 2);
+  });
+
   it("serves its assets, and every dish photo it shows exists", async () => {
     for (const [url, type] of [["/site/site.css", "text/css"], ["/site/site.js", "application/javascript"], ["/site/mark.svg", "image/svg+xml"]]) {
       const r = await app.inject({ method: "GET", url: url! });
