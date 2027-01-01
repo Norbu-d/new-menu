@@ -26,13 +26,15 @@ describe("sizes of one dish", () => {
 
 describe("section picker", () => {
   const sec = (name: string, drinks = false) => ({ name, drinks, photo: null, icon: "<svg></svg>" });
-  it("is left out of a short menu, and splits only a long one that has food and drinks", () => {
-    assert.equal(renderPicker(["A", "B", "C", "D"].map((n) => sec(n))).html, "");
-    const six = ["A", "B", "C", "D", "E"].map((n) => sec(n));
-    assert.doesNotMatch(renderPicker([...six, sec("Beer", true)]).html, /class="ixs"/);
-    const long = Array.from({ length: 8 }, (_, i) => sec(`S${i}`));
-    assert.match(renderPicker([...long, sec("Beer", true)]).html, /class="ixs"/);
-    assert.doesNotMatch(renderPicker([...long, sec("More")]).html, /class="ixs"/);
+  it("looks the same on a short and a long menu: pictures from two sections, two sides when there is food and drinks", () => {
+    assert.equal(renderPicker([sec("Mains")]).html, "");
+    for (const n of [1, 20]) {
+      const food = Array.from({ length: n }, (_, i) => sec(`S${i}`));
+      const both = renderPicker([...food, sec("Beer", true)]);
+      assert.match(both.html, /class="ixs"/);
+      assert.match(both.button, /id="all"/);
+    }
+    assert.doesNotMatch(renderPicker([sec("Mains"), sec("Momo")]).html, /class="ixs"/, "no empty Drinks side");
   });
   it("escapes section names", () => {
     assert.doesNotMatch(renderPicker(["<b>x", "B", "C", "D", "E"].map((n) => sec(n))).html, /<b>x/);

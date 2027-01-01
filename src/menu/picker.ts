@@ -2,10 +2,8 @@ import { esc } from "../lib/html.js";
 
 export type PickerSection = { name: string; drinks: boolean; photo: string | null; icon: string };
 
-/** Fewer sections than this fit in the tab bar or nearly so, and need no picker. */
-const MIN = 5;
-/** From here on, a menu with both food and drinks is split in two, so each side fits on a phone. */
-const SPLIT = 9;
+/** Every menu with more than one section gets the picker, so all restaurants look the same (Nidup, D-42). */
+const MIN = 2;
 
 const GRID = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/></svg>`;
 
@@ -17,7 +15,7 @@ const GRID = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><r
  */
 export function renderPicker(sections: PickerSection[]): { html: string; button: string } {
   if (sections.length < MIN) return { html: "", button: "" };
-  const split = sections.length >= SPLIT && sections.some((s) => s.drinks) && sections.some((s) => !s.drinks);
+  const split = sections.some((s) => s.drinks) && sections.some((s) => !s.drinks);
   const tiles = sections
     .map((s, i) => `<a class="ix" href="#c${i}" data-g="${s.drinks ? "d" : "f"}"><span class="ixp">${s.photo ? `<img src="${s.photo}" alt="" width="64" height="64" loading="lazy" decoding="async">` : s.icon}</span><span class="ixn">${esc(s.name)}</span></a>`)
     .join("");

@@ -7,8 +7,8 @@
  * phone's compositor runs it without re-laying out the page. A swiping hand shows on each page load
  * for a guest's first four visits (counted in localStorage); a tap or a turn hides it for that visit.
  *
- * A menu with many sections also has a section picker (picker.ts): pictures of every section above the
- * first page, and the same pictures in a sheet from the button pinned to the tab bar. On a long menu
+ * A menu also has a section picker (picker.ts): pictures of every section above the
+ * first page, and the same pictures in a sheet from the button pinned to the tab bar. On a menu
  * with both, Food and Drinks are two sides of it, and the chips show only the side that is open.
  *
  * Talks to the cart script only through the "menu:filter" event it fires after search or "Veg only".
