@@ -273,6 +273,11 @@ td.n,th.n{text-align:right}
 /* photos: dish thumbnails in Menu, logo and cover in Settings */
 .row .full{flex-basis:100%}
 .dish .ds-in{margin-top:6px;width:100%;min-height:34px;padding:6px 10px;font-size:.84rem}
+/* descriptions wrap and grow with the text (growBox in app.js) */
+.grow-box{display:block;width:100%;font:inherit;line-height:1.4;color:inherit;padding:10px 14px;border:1px solid transparent;border-radius:var(--r-sm);background:var(--soft);min-height:44px;outline:none;resize:none;overflow:hidden;overflow-wrap:anywhere;transition:border-color .2s,box-shadow .2s,background .2s}
+.grow-box:hover{background:#F0F0F3}
+.grow-box:focus{border-color:var(--red);background:#fff;box-shadow:0 0 0 4px rgba(229,37,42,.12)}
+@media(max-width:860px){.grow-box,.dish .ds-in{font-size:16px}} /* iPhones zoom the page into smaller text boxes, which cuts the text off */
 .ph-cell{display:inline-flex;align-items:center;gap:4px}
 .ph-btn{width:64px;height:48px;padding:0;border-radius:10px;border:1.5px dashed #D4D4DA;background:var(--soft);color:var(--ink2);font-size:.74rem;font-weight:700;overflow:hidden;display:grid;place-items:center;transition:border-color .2s,transform .15s}
 .ph-btn:hover{border-color:var(--red)}.ph-btn:active{transform:scale(.96)}

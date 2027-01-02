@@ -24,6 +24,38 @@
     return el;
   }
   function icon(name) { var s = document.createElementNS(SVGNS, "svg"), u = document.createElementNS(SVGNS, "use"); u.setAttribute("href", "#i-" + name); s.appendChild(u); s.setAttribute("aria-hidden", "true"); return s; }
+  // A text box that wraps and grows, so everything typed stays in view. It still holds one line of text: Enter finishes it, like the plain box it replaces.
+  function fit(els) { // all writes, then all reads, so a long menu is laid out only twice
+    els.forEach(function (t) { t.style.height = "auto"; });
+    var hs = els.map(function (t) { return t.scrollHeight + t.offsetHeight - t.clientHeight; });
+    els.forEach(function (t, i) { t.style.height = hs[i] + "px"; });
+  }
+  // Runs when a box first shows and when its width changes (turning the phone, opening "Add a dish").
+  var growWatch = window.ResizeObserver ? new ResizeObserver(function (es) {
+    var due = [];
+    es.forEach(function (e) { var t = e.target, w = t.offsetWidth; if (!t.isConnected) return growWatch.unobserve(t); if (w && w !== t.fitW) { t.fitW = w; due.push(t); } });
+    if (due.length) fit(due);
+  }) : null;
+  // Keeps the whole box above the phone's keyboard and the bottom bar, as far as it fits on the screen.
+  function keepSeen(t) {
+    var v = window.visualViewport, top = v ? v.offsetTop : 0, end = top + (v ? v.height : window.innerHeight);
+    var bar = $("#tabbar").getBoundingClientRect(), b = t.getBoundingClientRect();
+    if (bar.height) end = Math.min(end, bar.top);
+    var by = Math.min(b.bottom + 12 - end, b.top - top - 12);
+    if (by > 0) window.scrollBy(0, by);
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { var t = document.activeElement; if (t && t.classList.contains("grow-box")) keepSeen(t); }); // the keyboard opened
+  function growBox(attrs) {
+    var t = h("textarea", attrs); t.rows = 1; t.classList.add("grow-box"); t.setAttribute("enterkeyhint", "done");
+    t.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); t.blur(); } });
+    t.addEventListener("input", function () {
+      if (/[\r\n]/.test(t.value)) { var at = t.selectionStart; t.value = t.value.replace(/[\r\n]/g, " "); t.setSelectionRange(at, at); } // pasted line breaks
+      fit([t]); keepSeen(t);
+    });
+    t.addEventListener("focus", function () { keepSeen(t); });
+    if (growWatch) growWatch.observe(t); else setTimeout(function () { fit([t]); });
+    return t;
+  }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
   function toast(m) { var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 3500); }
   // In-app confirm (the browser's confirm() box says "localhost says" and cannot be styled).
@@ -470,7 +502,7 @@
       var name = h("input", { placeholder: "e.g. Ema Datshi" }), price = h("input", { type: "number", step: "0.01", inputmode: "decimal", placeholder: "180" }), cat = h("input", { placeholder: "e.g. Mains", list: "cats" });
       var cats = h("datalist", { id: "cats" }); Array.from(new Set(r.body.items.map(function (i) { return i.category; }))).forEach(function (c) { cats.appendChild(h("option", { value: c })); });
       var veg = h("input", { type: "checkbox" }), exempt = h("input", { type: "checkbox" });
-      var desc = h("input", { placeholder: "e.g. Cheese and green chilli, served with red rice", maxlength: "200" });
+      var desc = growBox({ placeholder: "e.g. Cheese and green chilli, served with red rice", maxlength: "200" });
       // A photo can be chosen before the dish exists; it is uploaded right after the dish is added.
       var newPhoto = null, addBtn;
       var npBtn = h("button", { type: "button", cls: "ph-btn", "data-label": "img", title: "Add a photo", "aria-label": "Add a photo of the new dish", text: "+ Photo" });
@@ -487,7 +519,7 @@
       form.appendChild(h("summary", null, h("span", { cls: "plus", "aria-hidden": "true", text: "+" }), h("span", null, h("b", { text: "Add a dish" }), h("small", { cls: "muted", text: "It appears on every table's menu as soon as you add it." }))));
       form.appendChild(h("div", null, cats,
         h("div", { cls: "row" }, h("label", { cls: "grow" }, "Name", name), h("label", null, "Price (Nu)", price), h("label", { cls: "grow" }, "Category", cat), h("label", null, "Vegetarian", veg), h("label", null, "GST exempt", exempt),
-          h("label", { cls: "grow" }, "Short description (optional)", desc),
+          h("label", { cls: "full" }, "Short description (optional)", desc),
           h("div", { cls: "np" }, h("span", { cls: "np-l" }, "Photo (optional)"), h("span", { cls: "ph-cell" }, npBtn, npX)),
           addBtn = h("button", { type: "button", cls: "btn", text: "Add dish", on: { click: function () {
             addBtn.disabled = true; addBtn.textContent = "Adding…"; views.menu.adding = true; // the next dish can follow
@@ -506,8 +538,9 @@
         var av = h("input", { type: "checkbox", checked: it.available, "aria-label": it.name + " available" });
         var dz = h("input", { value: it.name_dzongkha || "", placeholder: "Dzongkha name", lang: "dz", cls: "dz-in", "aria-label": "Dzongkha name of " + it.name });
         function save(patch, msg) { api("PATCH", "/owner/menu/" + it.id, patch).then(function (x) { toast(x.ok ? msg : errMsg(x, "The change was not saved.")); }); }
-        var ds = h("input", { value: it.description || "", placeholder: "Add a short description", maxlength: "200", cls: "ds-in", "aria-label": "Description of " + it.name });
-        ds.addEventListener("change", function () { save({ description: ds.value }, "Description saved."); });
+        var ds = growBox({ value: it.description || "", placeholder: "Add a short description", maxlength: "200", cls: "ds-in", "aria-label": "Description of " + it.name });
+        var dsWas = ds.value; // not "change": browsers skip it after growBox tidies a paste
+        ds.addEventListener("blur", function () { if (ds.value === dsWas) return; dsWas = ds.value; save({ description: ds.value }, "Description saved."); });
         var own = photoUrl(it.photo_id);
         var pb = h("button", { type: "button", cls: "ph-btn" + (own ? " has" : ""), "data-label": "img", title: own ? "Change the photo" : "Add a photo", "aria-label": (own ? "Change the photo of " : "Add a photo of ") + it.name },
           own ? h("img", { src: own, alt: "", width: "64", height: "48", loading: "lazy" }) : h("span", { text: "+ Photo" }));
